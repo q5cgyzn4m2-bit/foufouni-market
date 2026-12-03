@@ -5602,7 +5602,8 @@ function fbCatalog(){
 function paneProducts(){
   const q = S.aq.trim().toLowerCase();
   const list = S.products.filter(p=>!q || (p.name+' '+p.sku+' '+p.category).toLowerCase().includes(q));
-  return `<div class="toolbar"><h2 style="font-size:24px;flex:1">Produits <span class="muted small">(${S.products.length})</span></h2>
+  const noDesc = isServer() ? S.products.filter(p=>p.name && !String(p.description||'').trim()).length : 0;
+  return `${noDesc?`<div class="sess-bar warn"><span>✍️ <b>${noDesc} article${noDesc>1?'s n’ont':' n’a'} pas de description.</b> Une fiche décrite rassure et se vend mieux (et ressort mieux sur Google).</span><button class="btn primary sm" data-a="descAll">✨ Les rédiger automatiquement</button></div>`:''}<div class="toolbar"><h2 style="font-size:24px;flex:1">Produits <span class="muted small">(${S.products.length})</span></h2>
     <label class="sr" for="aq">Rechercher</label><input class="input" id="aq" data-in="aq" value="${esc(S.aq)}" placeholder="Rechercher…">
     <button class="btn ghost" data-a="seoAll">🔎 Compléter le SEO</button><button class="btn ghost" data-a="cnImport">🌍 Importer un produit</button><button class="btn ghost" data-a="scanImport">📷 Scanner un produit</button><button class="btn ghost" data-a="labelsAll">🏷️ Étiquettes</button>${isServer()?'<button class="btn ghost" data-a="fbCatalog">Catalogue Facebook</button>':''}${dl?'<button class="btn ghost" data-a="exportProducts">Exporter CSV</button>':''}<button class="btn primary" data-a="newProduct">Ajouter un produit</button></div>
     <div class="panel tbl-wrap">${list.length?`<table><thead><tr><th></th><th>Produit</th><th>Catégorie</th><th>Prix</th><th>Achat</th><th>Marge</th><th>Stock</th><th>En vente</th></tr></thead><tbody>
@@ -5776,7 +5777,7 @@ function productForm(p){
           return `<div class="row" style="gap:10px;flex-wrap:wrap"><div class="field" style="flex:1 1 220px"><label for="pf-up">⬆️ Upsell : version supérieure proposée</label><select class="input" id="pf-up">${opts(p.upsell)}</select></div>
             <div class="field" style="flex:1 1 220px"><label for="pf-down">💡 Downsell : alternative moins chère</label><select class="input" id="pf-down">${opts(p.downsell)}</select></div></div>
             <p class="muted small" style="margin:-6px 0 12px">Affichés sur la page du produit ; l’upsell est aussi proposé juste après « Ajouter au panier », le downsell quand le client retire ce produit du panier (ou s’il est épuisé).</p>`; })()}
-        <div class="field"><label for="pf-desc">Description courte (sous le nom du produit)</label><textarea class="input" id="pf-desc">${esc(p.description)}</textarea></div>
+        <div class="field"><label for="pf-desc">Description courte (sous le nom du produit)</label><textarea class="input" id="pf-desc">${esc(p.description)}</textarea>${isServer()?`<button class="btn ghost sm" type="button" data-a="pfDescAI" data-id="${esc(p.id||'')}" style="margin-top:6px;align-self:flex-start">✨ Rédiger la description et les points forts</button>`:''}</div>
         <details class="panel" style="padding:12px 14px;margin:0 0 14px" ${(p.seoTitle||p.seoDesc)&&!p.seoAuto?'':'open'}><summary style="cursor:pointer;font-weight:800">🔎 Référencement Google (SEO)</summary>
           <p class="muted small" style="margin:8px 0 10px">Ce que Google affiche dans ses résultats. Laissez vide : c’est rempli automatiquement à l’enregistrement.</p>
           <div class="field"><label for="pf-seot">Titre SEO <span class="cnt" id="pf-seot-c"></span></label><input class="input" id="pf-seot" maxlength="70" value="${p.seoAuto?'':esc(p.seoTitle||'')}" placeholder="automatique"></div>
@@ -6603,6 +6604,21 @@ document.addEventListener('click', async e=>{
       for(const p of todo){ let r = null; if(!noAI){ try{ r = await window.seoAI(p.id); ai++; }catch(err){ r = null; noAI = true; } } if(!r) r = autoSeo(p);
         try{ await patch('products', p.id, {seoTitle:r.title, seoDesc:r.desc, seoAuto:true}); n++; el.textContent = `🔎 ${n} / ${todo.length}…`; }catch(err){} }
       el.disabled = false; el.textContent = '🔎 Compléter le SEO'; toast(`${n} produit${n>1?'s':''} complété${n>1?'s':''}${ai?' (rédigés par l’assistante)':''} ✓`); break; }
+    case 'pfDescAI': { if(!window.descAI) break; const draft = {name:$('#pf-name')?.value.trim(), category:($('#pf-cat')||{}).value||'', highlights:($('#pf-hl')||{}).value||'', specs:($('#pf-specs')||{}).value||'', warranty:($('#pf-war')||{}).value||'', description:''};
+      if(!draft.name){ toast('Indiquez d’abord le nom du produit.'); break; }
+      if(($('#pf-desc').value||'').trim() && !confirm('Remplacer la description actuelle par une nouvelle proposition ?')) break;
+      const t0 = el.textContent; el.disabled = true; el.textContent = '✨ Rédaction en cours…';
+      try{ const r = await window.descAI(el.dataset.id, draft, false); $('#pf-desc').value = r.description; $('#pf-desc').dispatchEvent(new Event('input', {bubbles:true}));
+        if(r.highlights && !($('#pf-hl').value||'').trim()){ $('#pf-hl').value = r.highlights; $('#pf-hl').dispatchEvent(new Event('input', {bubbles:true})); }
+        toast('Texte proposé : relisez-le, corrigez si besoin, puis enregistrez'); }
+      catch(e){ toast(e.message||'Rédaction impossible.'); } el.disabled = false; el.textContent = t0; break; }
+    case 'descAll': { const todo = S.products.filter(p=>p.name && !String(p.description||'').trim()); if(!todo.length || !window.descAI) break;
+      if(!confirm(`Rédiger la description${todo.length>1?'s':''} de ${todo.length} article${todo.length>1?'s':''} ?\nL’assistante regarde la photo et les informations de chaque article, sans rien inventer (pas de chiffres ni de garantie absents). Les points forts vides sont aussi complétés.\nCoût : quelques francs par article. Vous pourrez relire et corriger chaque fiche ensuite.`)) break;
+      el.disabled = true; let n = 0, fail = 0;
+      for(const p of todo){ el.textContent = `✨ ${n+fail+1} / ${todo.length}…`;
+        try{ const r = await window.descAI(p.id, null, true); if((r.saved||[]).includes('description')){ p.description = r.description; p.descAuto = true; } if((r.saved||[]).includes('highlights')) p.highlights = r.highlights; n++; }
+        catch(e){ fail++; if(e.status===503 || e.status===429){ toast(e.message); break; } } }
+      el.disabled = false; el.textContent = '✨ Les rédiger automatiquement'; toast(`✅ ${n} description${n>1?'s':''} rédigée${n>1?'s':''}${fail?` · ${fail} échec${fail>1?'s':''} (relancez)`:''}`); schedule(); break; }
     case 'seoHomeGen': { const a = autoSeoHome(); $('#co-seoTitle').value = a.title; $('#co-seoDesc').value = a.desc; ['#co-seoTitle','#co-seoDesc'].forEach(x=>$(x).dispatchEvent(new Event('input'))); break; }
     case 'catDrawer': catDrawer(); break;
     case 'catPick': { closeAll(); S.facets={}; S.grades=[]; S.cat = el.dataset.v; S.q=''; S.view='shop'; try{ history.pushState({},'', S.cat==='Tout' ? homePath() : catPathC(S.cat)); }catch(err){} schedule(); setTimeout(()=>$('#catalogue')?.scrollIntoView({behavior:'smooth'}), 120); break; }

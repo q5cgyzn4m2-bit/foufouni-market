@@ -1373,6 +1373,38 @@ N'invente aucune caractéristique, promotion, garantie ou certification absente 
   res.json({ title: cut(o.title, 60), desc: cut(o.desc, 155) });
 }));
 
+/* Rédaction automatique de la description et des points forts d'un produit (à partir de ses informations et de sa photo) */
+app.post('/api/admin/ai/desc', express.json({ limit: '200kb' }), requireStaff, h(async (req, res) => {
+  if (!env.ANTHROPIC_API_KEY) throw httpErr(503, 'Ajoutez la clé ANTHROPIC_API_KEY sur Render pour la rédaction automatique.');
+  if (limited('desc:' + req.user.id, 400, 3600e3)) throw httpErr(429, 'Trop de demandes en une heure.');
+  const b = req.body || {}, pid = String(b.productId || ''), stored = validId(pid) && getDoc('products', pid);
+  const p = { ...(stored || {}), ...(b.draft && typeof b.draft === 'object' ? Object.fromEntries(Object.entries(b.draft).filter(([k]) => ['name', 'category', 'price', 'comparePrice', 'highlights', 'specs', 'warranty', 'condition', 'conditionNote', 'description'].includes(k)).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 1500) : v])) : {}) };
+  if (!p.name) throw httpErr(404, 'Produit introuvable.');
+  const s = settings(), site = isPartnerS(p) ? (({ amazon: 'Amazon', aliexpress: 'AliExpress', temu: 'Temu', jumia: 'Jumia' })[p.partner.platform] || 'un site partenaire') : '';
+  const system = `Tu rédiges la fiche d'un article pour « ${s.shopName} », boutique en ligne à ${s.city || 'Bamako'} (Mali). Français simple, clair et chaleureux, phrases courtes, vouvoiement, sans emojis ni majuscules abusives.
+Réponds UNIQUEMENT avec un objet JSON sur une ligne : {"description":"…","highlights":["…","…","…","…"]}
+- description : 2 à 3 phrases (220 à 380 caractères) : ce qu'est l'article, à quoi il sert au quotidien, pour qui. Donne envie sans exagérer.
+- highlights : 4 points forts courts (4 à 9 mots chacun), concrets et utiles pour décider.
+RÈGLES STRICTES : n'invente AUCUN chiffre, matière, dimension, puissance, capacité, marque, garantie, délai, certification ou promotion absents des informations ou non visibles avec certitude sur la photo. Si une information manque, reste général. Ne parle ni de prix, ni de livraison, ni de paiement.${site ? ` Cet article est vendu par ${site}, pas par la boutique.` : ''}`;
+  const info = JSON.stringify({ nom: p.name, categorie: p.category || '', etat: CONDITION_LABEL[p.condition] || 'Neuf', remarque_etat: p.conditionNote || undefined, description_actuelle: String(p.description || '').slice(0, 400) || undefined,
+    points_forts_actuels: String(p.highlights || '').slice(0, 400) || undefined, caracteristiques: String(p.specs || '').slice(0, 800) || undefined, garantie: p.warranty || undefined, variantes: Array.isArray(p.options) ? p.options.map(o => `${o.name} : ${(o.values || []).join(', ')}`).join(' ; ') || undefined : undefined });
+  const content = [];
+  const m = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/i.exec((stored && stored.image) || '');
+  if (m && m[2].length < 5.5e6) content.push({ type: 'image', source: { type: 'base64', media_type: m[1].toLowerCase(), data: m[2] } });
+  content.push({ type: 'text', text: (content.length ? 'Voici la photo de l’article et ses informations : ' : 'Informations de l’article : ') + info });
+  const txt = await askClaude(system, [{ role: 'user', content }], 700, 45000);
+  let o; try { o = parseAIJson(txt); } catch (e) { throw httpErr(502, 'Réponse illisible, réessayez.'); }
+  const clean = t => String(t || '').replace(/\s+/g, ' ').trim();
+  const out = { description: clean(o.description).slice(0, 500), highlights: (Array.isArray(o.highlights) ? o.highlights : []).map(clean).filter(Boolean).slice(0, 5).join('\n') };
+  if (!out.description) throw httpErr(502, 'Aucun texte reçu, réessayez.');
+  if (b.save && stored) {
+    const patch = { ...(String(stored.description || '').trim() ? {} : { description: out.description, descAuto: true }), ...(String(stored.highlights || '').trim() || !out.highlights ? {} : { highlights: out.highlights }) };
+    if (Object.keys(patch).length) { patchDoc('products', pid, { ...patch, updatedAt: Date.now() }); audit(req.user, 'update', { col: 'products', id: pid, label: stored.name, diff: 'Description rédigée automatiquement' }); }
+    out.saved = Object.keys(patch);
+  }
+  res.json(out);
+}));
+
 /* Lecture et traduction d'une fiche produit chinoise (Pinduoduo, 1688, Taobao…) à partir de captures d'écran */
 app.post('/api/admin/ai/cn-product', express.json({ limit: '24mb' }), requireStaff, h(async (req, res) => {
   if (!env.ANTHROPIC_API_KEY) throw httpErr(503, 'Ajoutez la clé ANTHROPIC_API_KEY sur Render pour lire et traduire les fiches automatiquement.');
