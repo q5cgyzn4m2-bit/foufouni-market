@@ -252,7 +252,7 @@ const ORDER_PUSH = {
 function pushOrder(id, o) {
   const m = ORDER_PUSH[o.status]; if (!m) return;
   const subs = allDocs('push-subs').filter(x => (x.orders || []).includes(id)); if (!subs.length) return;
-  pushTo(subs, { title: m[0], body: m[1].replace('{n}', o.number), url: BASE_URL + '/?vue=commandes', tag: 'commande-' + id, icon: '/icon-192.png', badge: '/badge-96.png' })
+  pushTo(subs, { title: m[0], body: m[1].replace('{n}', o.number), url: o.token ? `${BASE_URL}/guide?o=${encodeURIComponent(id)}&t=${encodeURIComponent(o.token)}` : BASE_URL + '/?vue=commandes', tag: 'commande-' + id, icon: '/icon-192.png', badge: '/badge-96.png' })
     .catch(e => console.warn('Notification client :', e.message));
 }
 
@@ -1063,7 +1063,7 @@ app.post('/api/meta/webhook', express.json({ limit: '1mb', verify: (req, res, bu
 async function socOrderUpdate(o, kind) {
   const s = o.social; if (!s) return; const conv = getDoc('social-convs', s.conv); if (!conv) return; conv.id = s.conv;
   const name = String(o.customer?.name || '').split(' ')[0];
-  const txt = kind === 'ok' ? `✅ ${name}, votre commande ${o.number} est confirmée ! ${o.delivery === 'livraison' ? 'Le livreur vous appelle avant de passer.' : 'Elle vous attend en boutique.'} Total à payer : ${money(Math.max(0, o.total - (o.deposit && o.deposit.paid ? o.deposit.amount : 0)))}.${o.deposit && !o.deposit.paid ? ` Pour lancer la précommande, merci de verser l’acompte de ${money(o.deposit.amount)} : un vendeur vous envoie le numéro.` : ''} Merci de votre confiance 🙏`
+  const txt = kind === 'ok' ? `✅ ${name}, votre commande ${o.number} est confirmée ! ${o.delivery === 'livraison' ? 'Le livreur vous appelle avant de passer.' : 'Elle vous attend en boutique.'}${o.token && o.delivery === 'livraison' ? ` Suivez votre colis en direct : ${BASE_URL}/guide?o=${encodeURIComponent(o.id)}&t=${encodeURIComponent(o.token)}` : ''} Total à payer : ${money(Math.max(0, o.total - (o.deposit && o.deposit.paid ? o.deposit.amount : 0)))}.${o.deposit && !o.deposit.paid ? ` Pour lancer la précommande, merci de verser l’acompte de ${money(o.deposit.amount)} : un vendeur vous envoie le numéro.` : ''} Merci de votre confiance 🙏`
     : kind === 'cancel' ? `Votre commande ${o.number} a été annulée. Écrivez-nous ici si vous souhaitez commander à nouveau.` : '';
   if (!txt) return;
   try { await socText(conv, txt, 'bot'); conv.orderState = kind === 'ok' ? 'confirmée' : 'annulée'; putDoc('social-convs', conv.id, conv); } catch (e) { console.warn('Message Meta après validation :', e.message); }
@@ -1868,7 +1868,7 @@ app.get('/api/driver/me', h((req, res) => {
   const d = driverByToken(req.query.t); if (!d) throw httpErr(404, 'Espace livreur introuvable. Demandez votre lien à la boutique.');
   const since = Date.now() - 30 * 864e5;
   const orders = allDocs('orders').filter(o => o.driver && o.driver.id === d.id && o.status !== 'annulee' && (o.createdAt || 0) >= since).sort((a, b) => (a.status === 'livree') - (b.status === 'livree') || b.createdAt - a.createdAt)
-    .map(o => ({ id: o.id, number: o.number, status: o.status, createdAt: o.createdAt, customer: { name: o.customer?.name || '', phone: o.customer?.phone || '', address: o.customer?.address || '', city: o.customer?.city || '', note: o.customer?.note || '', country: o.customer?.country || 'ML', geo: o.customer?.geo || null },
+    .map(o => ({ id: o.id, number: o.number, status: o.status, createdAt: o.createdAt, customer: { name: o.customer?.name || '', phone: o.customer?.phone || '', address: o.customer?.address || '', city: o.customer?.city || '', note: o.customer?.note || '', country: o.customer?.country || 'ML', geo: o.customer?.geo || null, geoAt: o.customer?.geoAt || 0 },
       items: (o.items || []).map(i => ({ name: i.name, qty: i.qty })), total: o.total, toCollect: (o.payment?.method === 'cod' && !['payee'].includes(o.status) && !/encaissé|réussi/.test(o.payment?.status || '')) ? o.total : 0, proof: o.proof ? { at: o.proof.at } : null }));
   orders.forEach(x => { const o = getDoc('orders', x.id); if (o) { x.slot = o.slot ? SLOTS[o.slot] : ''; x.confirm = o.confirm?.state || ''; x.enRouteAt = o.enRouteAt || 0; } });
   res.json({ driver: { name: d.name }, shop: settings().shopName, orders });
@@ -1890,6 +1890,33 @@ app.post('/api/driver/deliver', h(async (req, res) => {
   pushOrder(id, { ...o, ...upd });
 }));
 
+/* Suivi en direct : position du livreur (envoyée par son téléphone pendant qu'il est en route) et position facultative du client */
+const geoOk = b => { const lat = Number(b?.lat), lng = Number(b?.lng); return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0) ? { lat: +lat.toFixed(6), lng: +lng.toFixed(6), acc: Math.max(0, Math.min(5000, Math.round(Number(b.acc) || 0))) } : null; };
+app.post('/api/driver/pos', h((req, res) => {
+  if (limited('drvpos:' + req.ip, 240, 3600e3)) throw httpErr(429, 'Trop de requêtes.');
+  const d = driverByToken(req.body?.t); if (!d) throw httpErr(403, 'Espace livreur introuvable.');
+  const g = geoOk(req.body); if (!g) throw httpErr(400, 'Position invalide.');
+  putDoc('driver-pos', d.id, { ...g, at: Date.now() }); res.json({ ok: true });
+}));
+app.get('/api/orders/:id/track', h((req, res) => {
+  if (limited('trk:' + req.ip, 240, 3600e3)) throw httpErr(429, 'Trop de requêtes.');
+  const id = req.params.id, o = validId(id) && getDoc('orders', id);
+  if (!o || !req.query.t || !safeEq(o.token, String(req.query.t))) throw httpErr(404, 'Commande introuvable.');
+  let pos = null;
+  if (o.status === 'expediee' && o.enRouteAt && o.driver && o.driver.id) { const p = getDoc('driver-pos', o.driver.id); if (p && p.at >= o.enRouteAt - 10 * 60e3 && Date.now() - p.at < 20 * 60e3) pos = { lat: p.lat, lng: p.lng, acc: p.acc, at: p.at }; }
+  res.json({ status: o.status, enRouteAt: o.enRouteAt || 0, driver: o.driver ? String(o.driver.name || '').split(' ')[0] : '', pos, dest: o.customer?.geo || null, geoAt: o.customer?.geoAt || 0 });
+}));
+app.post('/api/orders/:id/geo', h((req, res) => {
+  if (limited('cgeo:' + req.ip, 30, 3600e3)) throw httpErr(429, 'Trop d’envois.');
+  const id = req.params.id, o = validId(id) && getDoc('orders', id);
+  if (!o || !req.body?.t || !safeEq(o.token, String(req.body.t))) throw httpErr(404, 'Commande introuvable.');
+  if (['livree', 'annulee'].includes(o.status)) throw httpErr(400, 'Cette commande est déjà clôturée.');
+  const g = geoOk(req.body); if (!g) throw httpErr(400, 'Position invalide.');
+  patchDoc('orders', id, { customer: { ...(o.customer || {}), geo: g, geoAt: Date.now(), geoBy: 'client' }, updatedAt: Date.now() });
+  notify({ title: `📍 ${o.customer?.name || 'Le client'} a envoyé sa position (${o.number})`, tags: ['round_pushpin'], priority: o.status === 'expediee' ? 4 : 2, click: BASE_URL,
+    message: `https://www.google.com/maps?q=${g.lat},${g.lng}${o.driver ? '\nLivreur : ' + o.driver.name : ''}` }).catch(() => {});
+  res.json({ ok: true, geo: g });
+}));
 /* Livreur : « en route » (le client le voit sur son suivi), client absent, colis refusé */
 app.post('/api/driver/status', h(async (req, res) => {
   if (limited('drvs:' + req.ip, 60, 600e3)) throw httpErr(429, 'Trop de requêtes.');

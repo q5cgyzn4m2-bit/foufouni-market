@@ -855,6 +855,11 @@ tr.click:hover td{background:var(--surface-2)}
 .sess-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between;padding:10px 14px;border-radius:12px;background:rgba(60,170,105,.13);border:1px solid rgba(60,170,105,.45);margin-bottom:12px;font-size:14px;color:inherit}
 .ds-grp{padding:10px 0;border-top:1px solid var(--line)}.ds-grp:first-of-type{border-top:0;padding-top:0}
 .ds-note{margin-bottom:8px}
+.live-box{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:12px;border-radius:14px;border:1px solid rgba(60,170,105,.55);background:rgba(60,170,105,.12)}
+.live-dot{width:12px;height:12px;border-radius:50%;background:#3CAA69;flex:0 0 auto;box-shadow:0 0 0 0 rgba(60,170,105,.6);animation:liveP 1.6s infinite}
+@keyframes liveP{0%{box-shadow:0 0 0 0 rgba(60,170,105,.6)}70%{box-shadow:0 0 0 12px rgba(60,170,105,0)}100%{box-shadow:0 0 0 0 rgba(60,170,105,0)}}
+@media (prefers-reduced-motion:reduce){.live-dot{animation:none}}
+@media (max-width:560px){.live-box>a.btn{flex:1 1 100%!important;justify-content:center}}
 .soc-row{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-top:1px solid var(--line)}.soc-row:first-of-type{border-top:0}.soc-ic{font-size:22px;width:30px;text-align:center}
 .soc-thread{max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:rgba(127,127,127,.06)}
 .soc-msg{max-width:82%;display:flex;flex-direction:column}.soc-msg.client{align-self:flex-start}.soc-msg.bot,.soc-msg.staff{align-self:flex-end;align-items:flex-end}
@@ -2516,6 +2521,24 @@ function viewAbout(){ const st = S.settings, md = String(st.aboutText||'').trim(
     ${S.isAdmin?`<p class="muted small" style="margin-top:16px">${st.aboutText?'Texte personnalisé.':'Texte modèle automatique.'} Modifiez-le dans Gestion › Société › Page « À propos ».</p>`:''}</article></div>`; }
 const guideLink = o => (isServer() ? location.origin+'/guide' : location.origin+location.pathname+'?guide=1') + (o ? (isServer()?'?':'&')+'o='+encodeURIComponent(o.id)+'&t='+encodeURIComponent(o.token||'') : '');
 function openGuide(o){ closeAll(); S.view='guide'; S.guideOrder = o || null; S.guideTab = S.guideTab || 'site'; try{ history.pushState({g:1}, '', isServer() ? '/guide'+(o?'?o='+encodeURIComponent(o.id)+'&t='+encodeURIComponent(o.token||''):'') : '?guide=1'); }catch(e){} schedule(); window.scrollTo(0,0); }
+/* Suivi en direct : position du livreur en route et position facultative du client */
+const kmBetween = (a, b) => { const R = 6371, r = x => x*Math.PI/180, dl = r(b.lat-a.lat), dg = r(b.lng-a.lng), h = Math.sin(dl/2)**2 + Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dg/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
+const agoTxt = t => { const m = Math.round((Date.now()-t)/60000); return m<1 ? 'à l’instant' : `il y a ${m} min`; };
+async function trackFetch(o){ if(!window.orderTrack || !o || !o.token) return; const k = S.trk && S.trk.id===o.id ? S.trk : null;
+  if(k && (k.busy || Date.now()-k.at < 20000)) return; S.trk = {id:o.id, at:Date.now(), busy:true, data:k&&k.data};
+  try{ S.trk.data = await window.orderTrack(o.id, o.token); }catch(e){} S.trk.busy = false; S.trk.at = Date.now(); if(S.view==='guide') schedule(); }
+setInterval(()=>{ if(S.view==='guide' && S.guideOrder && S.trk && S.trk.data && !['livree','annulee'].includes(S.trk.data.status)){ S.trk.at = 0; schedule(); } }, 20000);
+function liveTrack(o){
+  if(!isServer() || !o || !o.token) return ''; trackFetch(o);
+  const d = S.trk && S.trk.id===o.id ? S.trk.data : null, st = (d && d.status) || o.status;
+  if(['livree','annulee'].includes(st) || o.delivery==='retrait') return '';
+  const dest = (d && d.dest) || (o.customer && o.customer.geo) || null; let h = '';
+  if(d && d.pos){ const km = dest ? kmBetween(d.pos, dest) : null, min = km!=null ? Math.max(2, Math.round(km/18*60)) : null,
+      url = dest ? `https://www.google.com/maps/dir/?api=1&origin=${d.pos.lat},${d.pos.lng}&destination=${dest.lat},${dest.lng}&travelmode=driving` : `https://www.google.com/maps?q=${d.pos.lat},${d.pos.lng}`;
+    h += `<div class="live-box"><span class="live-dot" aria-hidden="true"></span><div style="flex:1;min-width:0"><b>🛵 ${esc(d.driver||'Le livreur')} est en route vers vous</b><div class="small">${km!=null?`À environ <b>${km<1?Math.round(km*1000/50)*50+' m':km.toFixed(1).replace('.',',')+' km'}</b> · arrivée estimée dans ${min} min`:'Sa position est disponible sur la carte'} · mis à jour ${agoTxt(d.pos.at)}</div></div><a class="btn primary sm" style="flex:0;white-space:nowrap" target="_blank" rel="noopener" href="${url}">🗺️ Voir sur la carte</a></div>`; }
+  else if(st==='expediee') h += `<p class="small muted" style="margin:10px 0 0">📡 La position du livreur s’affichera ici dès qu’il l’aura partagée.</p>`;
+  h += `<div class="geo-box" style="margin-top:10px"><span style="flex:1">${dest?`<b style="color:var(--kola)">✓ Le livreur a votre position exacte</b><br><span class="muted small">Vous avez changé d’endroit ? Renvoyez-la.</span>`:`<b>📍 Aidez le livreur à vous trouver</b><br><span class="muted small">Facultatif : envoyez votre position exacte. Elle sert uniquement à cette livraison.</span>`}</span><button class="btn ${dest?'ghost':'primary'} sm" data-a="trkGeo" style="flex:0;white-space:nowrap">${dest?'Mettre à jour':'Envoyer ma position'}</button></div>`;
+  return `<div class="live-wrap">${h}</div>`; }
 function guideTrack(o){
   if(!o) return '';
   const cur = o.status==='annulee' ? -1 : Math.max(0, FLOW.indexOf(o.status)), labels = ['Reçue','Payée','En préparation','En route','Livrée'];
@@ -2526,6 +2549,7 @@ function guideTrack(o){
     <p style="margin:8px 0 0"><b>${esc(next)}</b></p>
     ${o.enRouteAt && o.status==='expediee' ? `<p class="small" style="margin:6px 0 0">🛵 Le livreur est parti à ${new Date(o.enRouteAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})} : gardez votre téléphone à portée de main.</p>` : ''}
     ${o.slot ? `<p class="small muted" style="margin:6px 0 0">🕒 Créneau demandé : ${esc(slotLabel(o.slot))}</p>` : ''}
+    ${liveTrack(o)}
     ${needsConfirm(o) ? `<div class="gc"><b>Confirmez-vous votre commande ?</b><span class="muted small">${(o.items||[]).filter(i=>!i.gift).map(i=>i.qty+' × '+esc(i.name)).join(', ')} · <b>${fmt(o.total)}</b> à payer à la livraison${o.customer&&o.customer.address?' · 📍 '+esc(o.customer.address):''}</span>
       <div class="fin-actions" style="margin:8px 0 0"><button class="btn primary btn-live" data-a="gConfirm" data-v="ok">✅ Oui, je confirme</button><button class="btn ghost sm" data-a="gConfirm" data-v="cancel">Annuler la commande</button></div></div>`
       : o.confirm && o.confirm.state==='ok' && o.status!=='livree' ? '<p class="small" style="margin:6px 0 0;color:var(--kola)"><b>✅ Commande confirmée, merci !</b></p>' : ''}
@@ -6421,6 +6445,14 @@ document.addEventListener('click', async e=>{
       try{ await put('settings','main',s2); toast(n+' logo'+(n>1?'s':'')+' ajusté'+(n>1?'s':'')); }catch(err){ dbErr(err); } break; }
     case 'procLogoDel': { const s2 = structuredClone(S.settings); if(s2.processors[el.dataset.v]) delete s2.processors[el.dataset.v].logo; try{ await put('settings','main',s2); toast('Logo retiré'); }catch(err){ dbErr(err); } break; }
     case 'coCountry': readCO(); if(CO.country!==el.dataset.v){ CO.country = el.dataset.v; CO.city = el.dataset.v==='ML' ? (S.settings.city||'Bamako') : ''; CO.address = ''; } drawCheckout(); break;
+    case 'trkGeo': { const g0 = S.guideOrder, o = g0 ? {...g0, ...(S.orders.find(x=>x.id===g0.id)||{}), token:g0.token} : null; if(!o || !window.orderGeo) break;
+      if(!navigator.geolocation){ toast('Votre téléphone ne permet pas de partager la position.'); break; } el.disabled = true; el.textContent = 'Localisation…';
+      navigator.geolocation.getCurrentPosition(async pos=>{ try{ const r = await window.orderGeo(o.id, o.token, {lat:pos.coords.latitude, lng:pos.coords.longitude, acc:pos.coords.accuracy});
+          const c = {...(o.customer||{}), geo:r.geo, geoAt:Date.now()}; S.guideOrder = {...g0, customer:c}; const so = S.orders.find(x=>x.id===o.id); if(so) so.customer = c; if(S.trk && S.trk.data) S.trk.data.dest = r.geo;
+          toast('📍 Position envoyée au livreur, merci !'); schedule(); }
+        catch(e){ toast(e.message||'Envoi impossible.'); el.disabled = false; el.textContent = 'Envoyer ma position'; } },
+        err=>{ toast(err.code===1 ? 'Autorisez la localisation pour ce site dans les réglages du téléphone, puis réessayez.' : 'Position introuvable : activez la localisation (GPS) et réessayez.'); el.disabled = false; el.textContent = 'Envoyer ma position'; },
+        {enableHighAccuracy:true, timeout:20000, maximumAge:30000}); break; }
     case 'coGeoDel': readCO(); CO.geo = null; drawCheckout(); break;
     case 'coGeo': { readCO(); if(!navigator.geolocation){ toast('Votre téléphone ne permet pas de partager la position.'); break; } el.disabled = true; el.textContent = 'Localisation…';
       navigator.geolocation.getCurrentPosition(pos=>{ CO.geo = {lat:+pos.coords.latitude.toFixed(6), lng:+pos.coords.longitude.toFixed(6), acc:Math.round(pos.coords.accuracy||0)}; drawCheckout(); toast('Position enregistrée ✓'); },
