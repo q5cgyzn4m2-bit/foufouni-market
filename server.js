@@ -3,6 +3,7 @@
 require('dotenv').config();
 const express = require('express');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const path = require('path');
 const { createStore } = require('./store');
 const WP = require('./webpush');
@@ -90,10 +91,50 @@ async function ensureManager() {
   console.log('Compte gérant créé pour', env.ADMIN_EMAIL);
 }
 
+/* ================= Sécurité : chiffrement des secrets, double vérification (TOTP), sessions et appareils ================= */
+const DATA_KEY = crypto.scryptSync(String(env.DATA_KEY || env.SESSION_SECRET || 'ffm'), 'ffm-data-key', 32);
+const encSecret = v => { v = String(v ?? ''); if (!v || v.startsWith('enc:v1:')) return v;
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', DATA_KEY, iv), d = Buffer.concat([c.update(v, 'utf8'), c.final()]);
+  return 'enc:v1:' + Buffer.concat([iv, c.getAuthTag(), d]).toString('base64'); };
+const decSecret = v => { v = String(v ?? ''); if (!v.startsWith('enc:v1:')) return v;
+  try { const b = Buffer.from(v.slice(7), 'base64'), dc = crypto.createDecipheriv('aes-256-gcm', DATA_KEY, b.subarray(0, 12)); dc.setAuthTag(b.subarray(12, 28)); return Buffer.concat([dc.update(b.subarray(28)), dc.final()]).toString('utf8'); } catch (e) { return ''; } };
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const b32enc = buf => { let bits = '', out = ''; for (const b of buf) bits += b.toString(2).padStart(8, '0'); for (let i = 0; i + 5 <= bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5), 2)]; return out; };
+const b32dec = s => { let bits = ''; for (const ch of String(s).toUpperCase().replace(/[^A-Z2-7]/g, '')) bits += B32.indexOf(ch).toString(2).padStart(5, '0'); const out = []; for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2)); return Buffer.from(out); };
+function totpAt(secret, step) { const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(step)); const hm = crypto.createHmac('sha1', b32dec(secret)).update(msg).digest(), o = hm[hm.length - 1] & 15; return String((hm.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0'); }
+function totpCheck(secret, code, lastStep) { code = String(code || '').replace(/\D/g, ''); if (code.length !== 6 || !secret) return 0; const now = Math.floor(Date.now() / 30000);
+  for (const s of [now, now - 1, now + 1]) if (s > (lastStep || 0) && safeEq(totpAt(secret, s), code)) return s; return 0; }
+const backupHash = c => hmacHex(env.SESSION_SECRET, 'bk:' + String(c || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase());
+const uaShort = ua => { ua = String(ua || ''); const os = /iPhone|iPad/.test(ua) ? (/iPad/.test(ua) ? 'iPad' : 'iPhone') : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Appareil inconnu';
+  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Navigateur';
+  return `${br} · ${os}`; };
+const secOf = uid => getDoc('user-sec', uid) || {};
+const pruneSessions = ss => Object.fromEntries(Object.entries(ss || {}).filter(([, s]) => Date.now() - (s.last || s.at || 0) < 7 * 864e5).sort((a, b) => (b[1].last || 0) - (a[1].last || 0)).slice(0, 15));
+const GRACE_2FA = 7 * 864e5;
+const twofaOff = () => /^(1|true|oui)$/i.test(String(env.DISABLE_2FA || ''));
+/* Journal des actions de l'équipe */
+let auditN = 0;
+function audit(u, action, detail = {}) {
+  try { const at = Date.now(), id = 'a' + at.toString(36) + rnd(4).toLowerCase();
+    putDoc('audit', id, { at, uid: u?.id || '', name: u?.name || detail.email || '', role: u?.role || '', action, ...detail });
+    if (++auditN % 200 === 0) { const all = allDocs('audit').sort((a, b) => b.at - a.at); for (const x of all.slice(8000)) store.del('audit', x.id); }
+  } catch (e) { console.warn('Journal :', e.message); }
+}
+const AUDIT_SKIP = new Set(['lp-stats', 'aff-clicks', 'contact-flags', 'visits', 'social-usage']);
+const auditLabel = (col, d, id) => String((d && (d.name || d.number || d.code || d.label || d.title)) || id).slice(0, 80);
+function auditDiff(col, before, after) {
+  if (!before) return '';
+  const fmtV = (k, v) => ['price', 'comparePrice', 'total', 'discount', 'amount', 'cost'].includes(k) ? money(v) : typeof v === 'object' ? '…' : String(v ?? '—').slice(0, 40);
+  const NAMES = { price: 'Prix', comparePrice: 'Prix barré', stock: 'Stock', active: 'En vente', name: 'Nom', status: 'Statut', total: 'Total', discount: 'Remise', amount: 'Montant', cost: 'Prix d’achat', role: 'Rôle', category: 'Catégorie' };
+  const keys = [...new Set([...Object.keys(after || {})])].filter(k => !['updatedAt', 'image', 'gallery', 'data', 'spin', 'angleCaps', 'lpProofs', 'token', 'msgs'].includes(k) && JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+  if (!keys.length) return '';
+  return keys.slice(0, 8).map(k => NAMES[k] && typeof after[k] !== 'object' ? `${NAMES[k]} : ${fmtV(k, before[k])} → ${fmtV(k, after[k])}` : k).join(' · ').slice(0, 400);
+}
+
 /* ================= Sessions ================= */
 const COOKIE = 'ffm_s';
-function signSession(uid) {
-  const b = Buffer.from(JSON.stringify({ uid, exp: Date.now() + 7 * 864e5 })).toString('base64url');
+function signSession(uid, sid) {
+  const b = Buffer.from(JSON.stringify({ uid, sid, exp: Date.now() + 7 * 864e5 })).toString('base64url');
   return b + '.' + hmacHex(env.SESSION_SECRET, b);
 }
 function readSession(tok) {
@@ -106,10 +147,24 @@ function readCookie(req, name) {
   }
   return null;
 }
-function currentUser(req) { const p = readSession(readCookie(req, COOKIE)); return p ? store.users.byId(p.uid) : null; }
+/* Une session n'est valable que si elle figure encore dans la liste des appareils du compte (déconnexion à distance possible) */
+function currentUser(req) {
+  const p = readSession(readCookie(req, COOKIE)); if (!p || !p.sid) return null;
+  const u = store.users.byId(p.uid); if (!u) return null;
+  const sec = getDoc('user-sec', u.id) || {}, ss = sec.sessions && sec.sessions[p.sid]; if (!ss) return null;
+  let dirty = false;
+  if (Date.now() - (ss.last || 0) > 5 * 60e3) { ss.last = Date.now(); ss.ip = req.ip; dirty = true; }
+  const must = u.role === 'Gérant' && !sec.totpOn && !twofaOff();
+  if (must && !sec.graceUntil) { sec.graceUntil = Date.now() + GRACE_2FA; dirty = true; }
+  if (dirty) putDoc('user-sec', u.id, sec);
+  req.sid = p.sid;
+  return { ...u, twofa: !!sec.totpOn, mustSetup2fa: must, graceUntil: must ? sec.graceUntil : 0 };
+}
 const cookieOpts = maxAge => `Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${SECURE ? '; Secure' : ''}`;
 
-const requireStaff = (req, res, next) => { const u = currentUser(req); if (!u) return res.status(401).json({ error: 'Connexion requise.' }); req.user = u; next(); };
+const requireStaff = (req, res, next) => { const u = currentUser(req); if (!u) return res.status(401).json({ error: 'Connexion requise.' }); req.user = u;
+  if (u.mustSetup2fa && Date.now() > u.graceUntil && !/^\/api\/admin\/security/.test(req.path)) return res.status(403).json({ error: 'Activez la double vérification pour continuer (Gestion › Sécurité).', need2fa: true });
+  next(); };
 const requireManager = (req, res, next) => req.user.role === 'Gérant' ? next() : res.status(403).json({ error: 'Réservé au gérant.' });
 const h = fn => (req, res) => Promise.resolve().then(() => fn(req, res)).catch(e => {
   const st = e.status || 500; if (st >= 500) console.error(e);
@@ -548,7 +603,16 @@ app.use((req, res, next) => {
   };
   next();
 });
-app.use((req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY' }); next(); });
+const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:", "style-src 'self' 'unsafe-inline' https:", "img-src 'self' data: blob: https:", "font-src 'self' data: https:",
+  "connect-src 'self' https: wss:", "media-src 'self' data: blob: https:", "frame-src 'self' https:", "worker-src 'self' blob:", "manifest-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self' https:", "frame-ancestors 'none'", ...(SECURE ? ['upgrade-insecure-requests'] : [])].join('; ');
+app.use((req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': CSP,
+  'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(self), payment=(self), usb=(self), serial=(self), interest-cohort=()', 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+  ...(SECURE ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}) }); next(); });
+const MON = { started: Date.now(), slow: [], errors: [] };
+const monPush = (k, x) => { MON[k].unshift({ at: Date.now(), ...x }); MON[k] = MON[k].slice(0, 30); };
+app.use((req, res, next) => { const t0 = process.hrtime.bigint(); res.on('finish', () => { const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  if (ms > 4000 && !/^\/(media|img)\//.test(req.path)) { monPush('slow', { path: req.path.slice(0, 80), ms: Math.round(ms) }); if (!limited('monslow', 1, 3600e3)) notify({ title: '🐢 Le site répond lentement', tags: ['turtle'], priority: 3, click: BASE_URL, message: `${req.path} : ${(ms / 1000).toFixed(1)} s` }).catch(() => {}); }
+  if (res.statusCode >= 500) monPush('errors', { path: req.path.slice(0, 80), code: res.statusCode }); }); next(); });
 
 /* --- Webhook Wave : corps brut obligatoire pour vérifier la signature --- */
 app.post('/webhooks/wave', express.raw({ type: () => true, limit: '200kb' }), (req, res) => {
@@ -849,7 +913,7 @@ async function igWait(id, token, tries = 60) {
   throw httpErr(504, 'Instagram met trop de temps à traiter la vidéo.');
 }
 const SOCIAL_NETS = new Set(['facebook', 'instagram', 'tiktok', 'pinterest', 'whatsapp', 'x', 'linkedin']);
-const metaCfg = () => getDoc('social-config', 'meta') || null;
+const metaCfg = () => { const c = getDoc('social-config', 'meta'); return c ? { ...c, pageToken: decSecret(c.pageToken) } : null; };
 function socialStatus() { const m = metaCfg(); return { meta: m ? { connected: true, pageName: m.pageName, pageId: m.pageId, ig: m.igId ? { username: m.igUsername || '' } : null, at: m.connectedAt } : { connected: false } }; }
 async function graph(path, params = {}, method = 'POST', base = GRAPH) {
   const u = new URL(base + '/' + path.replace(/^\//, ''));
@@ -862,7 +926,7 @@ async function graph(path, params = {}, method = 'POST', base = GRAPH) {
 }
 /* ===================== Relances WhatsApp automatiques (API WhatsApp Cloud de Meta) ===================== */
 const WA_DEF = { on: true, lang: 'fr', tplCart1: 'relance_panier_1h', tplCart24: 'relance_panier_24h', tplConfirm: 'confirmation_commande' };
-const waCfg = () => ({ ...WA_DEF, ...(getDoc('wa-config', 'main') || {}) });
+const waCfg = () => { const c = { ...WA_DEF, ...(getDoc('wa-config', 'main') || {}) }; c.token = decSecret(c.token); return c; };
 const waReady = c => !!(c.token && c.phoneId);
 const waTo = ph => { let d = String(ph || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.length === 8) d = '223' + d; return d.length >= 10 && d.length <= 15 ? d : ''; };
 function waLog(e) { const l = getDoc('wa-log', 'main') || { items: [] }; putDoc('wa-log', 'main', { items: [{ at: Date.now(), ...e }, ...(l.items || [])].slice(0, 60) }); }
@@ -898,7 +962,8 @@ async function waTick() {
 }
 setInterval(() => { waTick().catch(e => console.warn('Relances WhatsApp :', e.message)); }, Number(env.WA_TICK_MS) || 5 * 60e3).unref();
 /* ===================== Vendeur automatique Messenger et Instagram (API Messenger de Meta) ===================== */
-const socCfg = () => getDoc('social-config', 'main') || {};
+const socCfg = () => { const c = getDoc('social-config', 'main') || {}; return { ...c, pageToken: decSecret(c.pageToken), appSecret: decSecret(c.appSecret) }; };
+const socPut = c => putDoc('social-config', 'main', { ...c, pageToken: encSecret(c.pageToken), appSecret: encSecret(c.appSecret) });
 const socReady = c => !!(c.pageId && c.pageToken);
 const socKey = (ch, uid) => `${ch === 'instagram' ? 'ig' : 'fb'}-${String(uid).replace(/[^0-9A-Za-z_-]/g, '').slice(0, 50)}`;
 const SOC_HUMAN = /\b(vendeur|vendeuse|humain|conseill|une personne|quelqu.un|appel(ez|er)?[- ]moi|réclamation|plainte|arnaque|remboursement)\b/i;
@@ -1079,14 +1144,14 @@ app.post('/api/admin/social/config', requireStaff, requireManager, express.json(
   const b = req.body || {}, c = socCfg(), str = (v, n) => String(v || '').trim().slice(0, n), keep = (v, old) => !v || /^•/.test(v) ? old || '' : v;
   const next = { ...c, pageId: str(b.pageId, 40).replace(/\D/g, ''), pageToken: keep(str(b.pageToken, 600), c.pageToken), appSecret: keep(str(b.appSecret, 100), c.appSecret),
     verifyToken: c.verifyToken || randomToken().slice(0, 32), botOn: b.botOn !== false, igOn: b.igOn !== false, greeting: str(b.greeting, 500), extra: str(b.extra, 800), maxDay: Math.max(10, Math.min(20000, parseInt(b.maxDay) || 800)) };
-  putDoc('social-config', 'main', next); res.json({ ok: true, verifyToken: next.verifyToken });
+  socPut(next); audit(req.user, 'security', { what: 'Réglages Messenger et Instagram modifiés' }); res.json({ ok: true, verifyToken: next.verifyToken });
 }));
 /* Vérifie le jeton, récupère le nom de la Page et du compte Instagram, et abonne l'application aux messages de la Page */
 app.post('/api/admin/social/connect', requireStaff, requireManager, h(async (req, res) => {
   const c = socCfg(); if (!socReady(c)) throw httpErr(400, 'Renseignez d’abord l’identifiant de la Page et le jeton d’accès.');
   const me = await socGraph(`/${c.pageId}?fields=name,instagram_business_account{username}`);
   let sub = false, subErr = ''; try { await socGraph(`/${c.pageId}/subscribed_apps?subscribed_fields=messages,messaging_postbacks`, 'POST'); sub = true; } catch (e) { subErr = e.message; }
-  putDoc('social-config', 'main', { ...c, pageName: me.name || '', igName: me.instagram_business_account?.username || '' });
+  socPut({ ...c, pageName: me.name || '', igName: me.instagram_business_account?.username || '' });
   res.json({ page: me.name || '', instagram: me.instagram_business_account?.username || '', subscribed: sub, subErr });
 }));
 app.get('/api/admin/social/conv/:id', requireStaff, h((req, res) => {
@@ -1148,7 +1213,7 @@ app.get('/api/admin/wa', requireStaff, requireManager, (req, res) => { const c =
 app.post('/api/admin/wa', requireStaff, requireManager, express.json({ limit: '20kb' }), h(async (req, res) => {
   const b = req.body || {}, prev = getDoc('wa-config', 'main') || {}, tplOk = x => String(x || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 60);
   const d = { on: b.on !== false, lang: String(b.lang || 'fr').replace(/[^a-zA-Z_]/g, '').slice(0, 10) || 'fr', phoneId: String(b.phoneId || '').replace(/\D/g, '').slice(0, 30), tplCart1: tplOk(b.tplCart1), tplCart24: tplOk(b.tplCart24), tplConfirm: tplOk(b.tplConfirm), tplReport: tplOk(b.tplReport),
-    token: String(b.token || '').trim() ? String(b.token).trim().slice(0, 600) : (prev.token || '') };
+    token: String(b.token || '').trim() ? encSecret(String(b.token).trim().slice(0, 600)) : (prev.token || '') };
   putDoc('wa-config', 'main', d); await store.flush();
   res.json({ ok: true, ready: waReady(d) });
 }));
@@ -1193,7 +1258,7 @@ app.post('/api/admin/social/meta', requireStaff, requireManager, express.json({ 
   if (!pages.length) throw httpErr(400, 'Aucune page Facebook trouvée avec ce jeton. Dans la fenêtre Facebook qui s’ouvre après « Generate Access Token », cliquez sur « Modifier l’accès » et COCHEZ votre page foûfoûni (et votre Instagram), puis recommencez avec le nouveau jeton.' + (granted.includes('business_management') ? '' : ' Ajoutez aussi l’autorisation business_management si la page appartient à un portefeuille d’entreprise.'));
   if (pages.length > 1 && !want) return res.json({ choose: pages.map(p => ({ id: p.id, name: p.name, ig: p.instagram_business_account ? p.instagram_business_account.username || 'Instagram relié' : '' })) });
   const p = pages.find(x => x.id === want) || pages[0];
-  putDoc('social-config', 'meta', { pageId: p.id, pageName: p.name, pageToken: p.access_token, igId: p.instagram_business_account ? p.instagram_business_account.id : '', igUsername: p.instagram_business_account ? p.instagram_business_account.username || '' : '', appId, connectedAt: Date.now(), by: req.user.id });
+  putDoc('social-config', 'meta', { pageId: p.id, pageName: p.name, pageToken: encSecret(p.access_token), igId: p.instagram_business_account ? p.instagram_business_account.id : '', igUsername: p.instagram_business_account ? p.instagram_business_account.username || '' : '', appId, connectedAt: Date.now(), by: req.user.id });
   res.json(socialStatus());
 }));
 app.delete('/api/admin/social/meta', requireStaff, requireManager, (req, res) => { store.del ? store.del('social-config', 'meta') : putDoc('social-config', 'meta', null); res.json(socialStatus()); });
@@ -1378,7 +1443,7 @@ function sold30(id) {
     soldCache = { at: Date.now(), map: m }; }
   return soldCache.map[id] || 0;
 }
-const publicProduct = p => ({ ...(isPartnerS(p) ? { partner: { platform: ['amazon', 'aliexpress', 'temu', 'jumia', 'autre'].includes(p.partner.platform) ? p.partner.platform : 'autre', url: p.partner.url } } : {}), id: p.id, name: p.name, sku: p.sku, category: p.category, price: p.price, comparePrice: p.comparePrice, stock: isDsS(p) ? 999 : p.stock, lowStock: p.lowStock, ...(isDsS(p) ? { ds: dsPublic(p) } : {}), emoji: p.emoji, image: p.image, description: p.description, active: true, createdAt: p.createdAt, bulkMin: p.bulkMin || 0, bulkPrice: p.bulkPrice || 0, newUntil: p.newUntil || 0, ...(typeof p.carousel === 'boolean' ? { carousel: p.carousel } : {}),
+const publicProduct = p => ({ ...(isPartnerS(p) ? { partner: { platform: ['amazon', 'aliexpress', 'temu', 'jumia', 'autre'].includes(p.partner.platform) ? p.partner.platform : 'autre', url: p.partner.url } } : {}), id: p.id, name: p.name, sku: p.sku, category: p.category, price: p.price, comparePrice: p.comparePrice, stock: isDsS(p) ? 999 : p.stock, lowStock: p.lowStock, ...(isDsS(p) ? { ds: dsPublic(p) } : {}), emoji: p.emoji, image: /^data:image\//.test(p.image || '') ? `/img/p/${encodeURIComponent(p.id)}?v=${imgV(p.id, p.image)}&w=800` : p.image, description: p.description, active: true, createdAt: p.createdAt, bulkMin: p.bulkMin || 0, bulkPrice: p.bulkPrice || 0, newUntil: p.newUntil || 0, ...(typeof p.carousel === 'boolean' ? { carousel: p.carousel } : {}),
   condition: p.condition || 'neuf', conditionNote: p.conditionNote || '',
   upsell: /^(auto|off|[A-Za-z0-9_-]{1,40})$/.test(p.upsell || '') ? p.upsell : 'auto', downsell: /^(auto|off|[A-Za-z0-9_-]{1,40})$/.test(p.downsell || '') ? p.downsell : 'auto',
   lpHook: p.lpHook || '', lpSub: p.lpSub || '', lpProblem: p.lpProblem || '', lpSolution: p.lpSolution || '', lpUsages: p.lpUsages || '', lpFaq: p.lpFaq || '', lpOffer: p.lpOffer || '', lpUntil: p.lpUntil || '',
@@ -1737,6 +1802,11 @@ const SLOTS = { matin: 'Matin (8 h – 12 h)', apresmidi: 'Après-midi (12 h –
 app.post('/api/orders', h(async (req, res) => {
   if (limited('order:' + req.ip, 15, 600e3)) throw httpErr(429, 'Trop de commandes en peu de temps. Réessayez plus tard.');
   const b = req.body || {};
+  if (String(b.hp || '').trim()) { audit(null, 'fraud', { what: 'Commande d’un robot bloquée (champ piège rempli)', ip: req.ip }); throw httpErr(400, 'Commande refusée.'); }
+  { const dg = String(b.customer?.phone || '').replace(/\D/g, '').slice(-8), since = Date.now() - 864e5;
+    if (dg.length === 8 && String(b.method) === 'cod' && allDocs('orders').filter(o => o.status === 'en_attente' && o.payment?.method === 'cod' && (o.createdAt || 0) > since && String(o.customer?.phone || '').replace(/\D/g, '').slice(-8) === dg).length >= (Number(settings().maxOpenCod) || 3)) {
+      audit(null, 'fraud', { what: `Trop de commandes en cours pour le ${dg}`, ip: req.ip });
+      throw httpErr(429, 'Vous avez déjà plusieurs commandes en cours : nous allons vous appeler pour les confirmer. Merci de patienter.'); } }
   const method = String(b.method || '');
   const pro = b.proCode ? proByCode(b.proCode) : null;
   if (!(providers().includes(method) || (method === 'terme' && pro && pro.terms))) throw httpErr(400, 'Ce moyen de paiement n’est pas disponible.');
@@ -1773,6 +1843,7 @@ app.post('/api/orders', h(async (req, res) => {
     ...(pro ? { pro: { id: pro.id, name: pro.name || '', company: pro.company || '' } } : {}), ...(pointsUsed ? { pointsUsed, pointsDiscount } : {}), ...(referral ? { referral, refDiscount } : {}),
     customer, delivery, payment: { method, ...(method === 'terme' ? { dueAt: Date.now() + Math.max(7, Math.min(90, Number(pro.termDays) || 30)) * 864e5 } : {}), status: method === 'terme' ? 'à payer sous ' + Math.max(7, Math.min(90, Number(pro.termDays) || 30)) + ' jours' : method === 'cod' ? 'à encaisser' : manual ? 'à vérifier' : 'en attente', ref: manual ? String(b.payRef || '').trim().slice(0, 60) : '', manual: !!manual, to: manual || '' },
     ...(t.deposit && method === 'cod' ? { deposit: { amount: Math.min(t.deposit, t.total), paid: false } } : {}),
+    ...(method === 'cod' && t.total >= (Number(settings().bigFrom) || 150000) ? { bigCod: true } : {}),
     status: 'en_attente', channel: 'en ligne', stockApplied: false, createdAt: Date.now(), createdBy: 'web', token: randomToken()
   };
   putDoc('orders', id, order);
@@ -2013,13 +2084,107 @@ app.post('/api/orders/:id/pay', h(async (req, res) => {
 
 /* --- Équipe : connexion --- */
 app.post('/api/auth/login', h((req, res) => {
-  if (limited('login:' + req.ip, 8, 15 * 60e3)) throw httpErr(429, 'Trop de tentatives. Réessayez dans 15 minutes.');
-  const u = store.users.byEmail(String(req.body?.email || '').toLowerCase().trim());
-  if (!u || !checkPw(req.body?.password || '', u.hash)) throw httpErr(401, 'E-mail ou mot de passe incorrect.');
-  res.set('Set-Cookie', `${COOKIE}=${signSession(u.id)}; ${cookieOpts(7 * 86400)}`).json({ ok: true });
+  const email = String(req.body?.email || '').toLowerCase().trim().slice(0, 120), code = String(req.body?.code || '').trim();
+  if (limited('login:' + req.ip, code ? 14 : 8, 15 * 60e3)) throw httpErr(429, 'Trop de tentatives. Réessayez dans 15 minutes.');
+  if (email && limited('loginacct:' + email, 10, 30 * 60e3)) {
+    if (!limited('lockN:' + email, 1, 30 * 60e3)) { notify({ title: `🔒 Compte bloqué 30 min : ${email}`, tags: ['lock'], priority: 4, click: BASE_URL, message: `Trop d’essais de connexion (dernière adresse : ${req.ip}). Si ce n’est pas vous, changez votre mot de passe.` }).catch(() => {}); audit(null, 'login_lock', { email, ip: req.ip }); }
+    throw httpErr(429, 'Ce compte est bloqué 30 minutes après trop d’essais. Réessayez plus tard.');
+  }
+  const u = store.users.byEmail(email);
+  if (!u || !checkPw(req.body?.password || '', u.hash)) { audit(null, 'login_fail', { email, ip: req.ip }); throw httpErr(401, 'E-mail ou mot de passe incorrect.'); }
+  const sec = secOf(u.id), now = Date.now(); let viaBackup = false;
+  if (sec.totpOn && !twofaOff()) {
+    if (!code) return res.json({ need2fa: true });
+    const step = totpCheck(decSecret(sec.totp), code, sec.totpStep);
+    if (step) sec.totpStep = step;
+    else { const i = (sec.backup || []).indexOf(backupHash(code)); if (i < 0) { audit(u, 'login_fail', { ip: req.ip, what: 'code de vérification faux' }); throw httpErr(401, 'Code incorrect. Saisissez le code à 6 chiffres affiché maintenant, ou un code de secours.'); } sec.backup.splice(i, 1); viaBackup = true; }
+  }
+  let dev = readCookie(req, 'ffm_d'); if (!/^[a-f0-9]{32}$/.test(dev || '')) dev = crypto.randomBytes(16).toString('hex');
+  const ua = uaShort(req.get('user-agent')), knownDev = !!(sec.devices || {})[dev], firstEver = !Object.keys(sec.devices || {}).length;
+  const sid = crypto.randomBytes(12).toString('hex');
+  sec.sessions = { ...pruneSessions(sec.sessions), [sid]: { at: now, last: now, ua, ip: req.ip, dev } };
+  sec.devices = Object.fromEntries(Object.entries({ ...(sec.devices || {}), [dev]: { at: (sec.devices || {})[dev]?.at || now, last: now, ua } }).sort((a, b) => b[1].last - a[1].last).slice(0, 20));
+  putDoc('user-sec', u.id, sec);
+  if (!knownDev && !firstEver) notify({ title: `🔐 Nouvelle connexion : ${u.name}`, tags: ['closed_lock_with_key'], priority: 4, click: BASE_URL,
+    message: `${ua} · adresse ${req.ip}\nSi ce n’est pas vous : Gestion › Sécurité › « Déconnecter partout », puis changez le mot de passe.` }).catch(() => {});
+  if (viaBackup) notify({ title: `🔑 ${u.name} s’est connecté avec un code de secours`, tags: ['key'], priority: 4, click: BASE_URL, message: `Codes de secours restants : ${(sec.backup || []).length}` }).catch(() => {});
+  audit(u, 'login', { ip: req.ip, ua, ...(knownDev ? {} : { what: 'nouvel appareil' }) });
+  res.set('Set-Cookie', [`${COOKIE}=${signSession(u.id, sid)}; ${cookieOpts(7 * 86400)}`, `ffm_d=${dev}; ${cookieOpts(365 * 86400)}`]).json({ ok: true });
 }));
-app.post('/api/auth/logout', (req, res) => res.set('Set-Cookie', `${COOKIE}=; ${cookieOpts(0)}`).json({ ok: true }));
+app.post('/api/auth/logout', (req, res) => {
+  const p = readSession(readCookie(req, COOKIE));
+  if (p && p.sid && p.uid) { const s = secOf(p.uid); if (s.sessions && s.sessions[p.sid]) { delete s.sessions[p.sid]; putDoc('user-sec', p.uid, s); } }
+  res.set('Set-Cookie', `${COOKIE}=; ${cookieOpts(0)}`).json({ ok: true });
+});
 app.get('/api/me', (req, res) => res.json({ user: currentUser(req) }));
+/* --- Équipe : sécurité du compte (double vérification, appareils, mot de passe) et journal --- */
+const SEC_PATHS = /^\/api\/(me|auth\/logout|admin\/security)/;
+app.get('/api/admin/security', requireStaff, h((req, res) => {
+  const sec = secOf(req.user.id), mgr = req.user.role === 'Gérant';
+  const sessions = Object.entries(pruneSessions(sec.sessions)).map(([sid, s]) => ({ sid, ua: s.ua || '', ip: s.ip || '', at: s.at || 0, last: s.last || 0, current: sid === req.sid }));
+  res.json({ me: { twofa: !!sec.totpOn, backupLeft: (sec.backup || []).length, sessions, graceUntil: sec.graceUntil || 0, mandatory: req.user.role === 'Gérant' && !twofaOff() },
+    users: mgr ? store.users.list().map(u => { const s = secOf(u.id), ss = Object.values(pruneSessions(s.sessions)); return { id: u.id, name: u.name, email: u.email, role: u.role, twofa: !!s.totpOn, sessions: ss.length, last: Math.max(0, ...ss.map(x => x.last || 0)) }; }) : null,
+    keyFromEnv: !!env.DATA_KEY });
+}));
+app.post('/api/admin/security/2fa/setup', requireStaff, h((req, res) => {
+  const sec = secOf(req.user.id); if (sec.totpOn) throw httpErr(400, 'La double vérification est déjà activée.');
+  const secret = b32enc(crypto.randomBytes(20)); sec.pending = encSecret(secret); putDoc('user-sec', req.user.id, sec);
+  const label = encodeURIComponent(`${settings().shopName}:${req.user.email}`), issuer = encodeURIComponent(settings().shopName);
+  res.json({ secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30` });
+}));
+app.post('/api/admin/security/2fa/enable', requireStaff, h((req, res) => {
+  if (limited('2fa:' + req.user.id, 10, 15 * 60e3)) throw httpErr(429, 'Trop d’essais. Réessayez dans 15 minutes.');
+  const sec = secOf(req.user.id), secret = decSecret(sec.pending); if (!secret) throw httpErr(400, 'Recommencez la configuration.');
+  const step = totpCheck(secret, req.body?.code, 0); if (!step) throw httpErr(400, 'Code incorrect : vérifiez l’heure du téléphone et saisissez le code affiché maintenant.');
+  const codes = Array.from({ length: 8 }, () => { const r = crypto.randomBytes(5).toString('hex').toUpperCase(); return r.slice(0, 5) + '-' + r.slice(5); });
+  Object.assign(sec, { totp: encSecret(secret), totpOn: true, totpStep: step, totpAt: Date.now(), backup: codes.map(backupHash) }); delete sec.pending;
+  putDoc('user-sec', req.user.id, sec); audit(req.user, 'security', { what: 'Double vérification activée' });
+  res.json({ ok: true, backup: codes });
+}));
+app.post('/api/admin/security/2fa/disable', requireStaff, h((req, res) => {
+  if (req.user.role === 'Gérant' && !twofaOff()) throw httpErr(400, 'La double vérification est obligatoire pour le gérant.');
+  const u = store.users.byEmail(req.user.email); if (!u || !checkPw(req.body?.password || '', u.hash)) throw httpErr(401, 'Mot de passe incorrect.');
+  const sec = secOf(req.user.id); delete sec.totp; delete sec.totpOn; delete sec.backup; delete sec.totpStep; putDoc('user-sec', req.user.id, sec);
+  audit(req.user, 'security', { what: 'Double vérification désactivée' }); res.json({ ok: true });
+}));
+app.post('/api/admin/security/2fa/backup', requireStaff, h((req, res) => {
+  const sec = secOf(req.user.id); if (!sec.totpOn) throw httpErr(400, 'Activez d’abord la double vérification.');
+  const step = totpCheck(decSecret(sec.totp), req.body?.code, sec.totpStep); if (!step) throw httpErr(400, 'Code incorrect.');
+  const codes = Array.from({ length: 8 }, () => { const r = crypto.randomBytes(5).toString('hex').toUpperCase(); return r.slice(0, 5) + '-' + r.slice(5); });
+  sec.totpStep = step; sec.backup = codes.map(backupHash); putDoc('user-sec', req.user.id, sec); audit(req.user, 'security', { what: 'Nouveaux codes de secours' });
+  res.json({ backup: codes });
+}));
+/* Le gérant réinitialise la double vérification d'un membre (téléphone perdu) et le déconnecte */
+app.post('/api/admin/security/2fa/reset', requireStaff, requireManager, h((req, res) => {
+  const uid = String(req.body?.uid || ''), u = store.users.byId(uid); if (!u) throw httpErr(404, 'Compte introuvable.');
+  if (uid === req.user.id) throw httpErr(400, 'Pour votre propre compte, utilisez vos codes de secours.');
+  putDoc('user-sec', uid, { devices: secOf(uid).devices || {} }); audit(req.user, 'security', { what: `Double vérification réinitialisée pour ${u.name}` }); res.json({ ok: true });
+}));
+app.post('/api/admin/security/revoke', requireStaff, h((req, res) => {
+  const b = req.body || {}, mgr = req.user.role === 'Gérant';
+  if (b.uid && b.uid !== req.user.id) { if (!mgr) throw httpErr(403, 'Réservé au gérant.'); const u = store.users.byId(b.uid); if (!u) throw httpErr(404, 'Compte introuvable.');
+    const s = secOf(b.uid); s.sessions = {}; putDoc('user-sec', b.uid, s); audit(req.user, 'security', { what: `Toutes les sessions de ${u.name} fermées` }); return res.json({ ok: true }); }
+  const s = secOf(req.user.id), ss = pruneSessions(s.sessions);
+  if (b.all) s.sessions = ss[req.sid] ? { [req.sid]: ss[req.sid] } : {}; else if (b.sid && b.sid !== req.sid) { delete ss[b.sid]; s.sessions = ss; } else throw httpErr(400, 'Session invalide.');
+  putDoc('user-sec', req.user.id, s); audit(req.user, 'security', { what: b.all ? 'Déconnexion de tous les autres appareils' : 'Déconnexion d’un appareil' }); res.json({ ok: true });
+}));
+app.post('/api/admin/security/password', requireStaff, h((req, res) => {
+  if (limited('pw:' + req.user.id, 8, 15 * 60e3)) throw httpErr(429, 'Trop d’essais. Réessayez dans 15 minutes.');
+  const u = store.users.byEmail(req.user.email), nw = String(req.body?.password || '');
+  if (!u || !checkPw(req.body?.old || '', u.hash)) throw httpErr(401, 'Mot de passe actuel incorrect.');
+  if (nw.length < 10 || !/[A-Za-z]/.test(nw) || !/\d/.test(nw)) throw httpErr(400, 'Le nouveau mot de passe doit faire au moins 10 caractères, avec des lettres et des chiffres.');
+  store.users.setHash(u.id, hashPw(nw));
+  const s = secOf(u.id); s.sessions = s.sessions && s.sessions[req.sid] ? { [req.sid]: s.sessions[req.sid] } : {}; putDoc('user-sec', u.id, s);
+  audit(req.user, 'security', { what: 'Mot de passe changé (autres appareils déconnectés)' }); res.json({ ok: true });
+}));
+app.get('/api/admin/audit', requireStaff, requireManager, h((req, res) => {
+  const q = String(req.query.q || '').toLowerCase().slice(0, 60), who = String(req.query.uid || ''), act = String(req.query.action || '');
+  let l = allDocs('audit').sort((a, b) => b.at - a.at);
+  if (who) l = l.filter(x => x.uid === who); if (act) l = l.filter(x => x.action === act);
+  if (q) l = l.filter(x => JSON.stringify(x).toLowerCase().includes(q));
+  res.json({ items: l.slice(0, 400), total: l.length });
+}));
+
 
 /* --- Gestion (équipe connectée) --- */
 app.get('/api/admin/state', requireStaff, (req, res) => {
@@ -2062,6 +2227,7 @@ app.put('/api/admin/:col/:id', requireStaff, h((req, res) => {
   if (col === 'affiliates') { const prev = getDoc('affiliates', id); body.token = (prev && prev.token) || body.token || randomToken(); body.code = String(body.code || '').toUpperCase(); }
   const prevDoc = getDoc(col, id), isNew = !prevDoc;
   putDoc(col, id, body); res.json({ ok: true });
+  if (!AUDIT_SKIP.has(col)) audit(req.user, isNew ? 'create' : 'update', { col, id, label: auditLabel(col, body, id), ...(isNew ? {} : { diff: auditDiff(col, prevDoc, body) }) });
   if (col === 'orders' && prevDoc && body.status && prevDoc.status !== body.status) pushOrder(id, body);
   if (isNew && col === 'orders' && body.channel === 'caisse') {
     const pay = body.payment || {};
@@ -2080,6 +2246,7 @@ app.patch('/api/admin/:col/:id', requireStaff, h((req, res) => {
   const before = getDoc(col, id);
   const after = patchDoc(col, id, body); if (!after) throw httpErr(404, 'Introuvable.');
   res.json({ ok: true });
+  if (!AUDIT_SKIP.has(col)) audit(req.user, 'update', { col, id, label: auditLabel(col, after, id), diff: auditDiff(col, before, body) });
   if (col === 'orders' && body.status && before && before.status !== body.status) pushOrder(id, after);
   if (col === 'orders' && after.social && before) {
     if (body.confirm && body.confirm.state === 'ok' && !(before.confirm && before.confirm.state === 'ok')) socOrderUpdate({ ...after, id }, 'ok').catch(() => {});
@@ -2094,8 +2261,108 @@ app.delete('/api/admin/:col/:id', requireStaff, h((req, res) => {
   const { col, id } = req.params;
   if (!ADMIN_COLS.has(col) || !validId(id)) throw httpErr(400, 'Requête invalide.');
   if ((col === 'orders' || col === 'settings') && req.user.role !== 'Gérant') throw httpErr(403, 'Réservé au gérant.');
-  store.del(col, id); res.json({ ok: true });
+  const prev = getDoc(col, id); store.del(col, id); res.json({ ok: true });
+  if (!AUDIT_SKIP.has(col)) audit(req.user, 'delete', { col, id, label: auditLabel(col, prev, id) });
 }));
+/* ================= Sauvegardes automatiques (chaque nuit, 5 dernières gardées, chiffrées) ================= */
+const BK_SKIP = new Set(['product-images', 'review-images', 'delivery-photos', 'driver-pos', 'social-usage', 'visits', 'lp-stats']);
+const bkEnc = buf => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', DATA_KEY, iv), d = Buffer.concat([c.update(buf), c.final()]); return Buffer.concat([Buffer.from('FFMBK1'), iv, c.getAuthTag(), d]); };
+const bkDec = buf => { if (buf.subarray(0, 6).toString() !== 'FFMBK1') throw httpErr(400, 'Sauvegarde illisible.'); const dc = crypto.createDecipheriv('aes-256-gcm', DATA_KEY, buf.subarray(6, 18)); dc.setAuthTag(buf.subarray(18, 34)); return Buffer.concat([dc.update(buf.subarray(34)), dc.final()]); };
+async function makeBackup(kind = 'auto', by = '') {
+  const cols = store.cols().filter(c => !BK_SKIP.has(c)), data = {};
+  for (const c of cols) data[c] = allDocs(c);
+  const json = JSON.stringify({ v: 1, at: Date.now(), kind, by, shop: settings().shopName, users: store.users.raw(), docs: data });
+  const buf = bkEnc(zlib.gzipSync(Buffer.from(json), { level: 6 })), id = 'bk-' + new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '') + '-' + kind;
+  await store.files.save(id, 'application/x-ffm-backup', buf);
+  const keep = (await store.files.list('bk-')).filter(f => /-(auto)$/.test(f.id)).sort((a, b) => b.created - a.created);
+  for (const f of keep.slice(5)) await store.files.del(f.id);
+  const manual = (await store.files.list('bk-')).filter(f => !/-(auto)$/.test(f.id)).sort((a, b) => b.created - a.created);
+  for (const f of manual.slice(5)) await store.files.del(f.id);
+  putDoc('backup-log', 'main', { last: today(), at: Date.now(), size: buf.length, id, ok: true });
+  return { id, size: buf.length, docs: Object.values(data).reduce((t, l) => t + l.length, 0) };
+}
+setInterval(() => { const log = getDoc('backup-log', 'main') || {}; if (new Date().getUTCHours() < 2 || log.last === today()) return;
+  putDoc('backup-log', 'main', { ...log, last: today() });
+  makeBackup('auto').catch(e => { console.error('Sauvegarde :', e.message); putDoc('backup-log', 'main', { ...log, last: today(), ok: false, error: e.message }); notify({ title: '⚠️ Sauvegarde de nuit échouée', tags: ['warning'], priority: 4, click: BASE_URL, message: e.message }).catch(() => {}); });
+}, Number(env.BACKUP_TICK_MS) || 30 * 60e3).unref();
+app.get('/api/admin/backups', requireStaff, requireManager, h(async (req, res) => {
+  res.json({ items: (await store.files.list('bk-')).sort((a, b) => b.created - a.created), log: getDoc('backup-log', 'main') || {}, storage: await store.files.usage().catch(() => null) });
+}));
+app.post('/api/admin/backups', requireStaff, requireManager, h(async (req, res) => { if (limited('bk:' + req.user.id, 6, 3600e3)) throw httpErr(429, 'Patientez avant une nouvelle sauvegarde.');
+  const r = await makeBackup('manuelle', req.user.name); audit(req.user, 'backup', { what: 'Sauvegarde manuelle' }); res.json(r); }));
+app.get('/api/admin/backups/:id', requireStaff, requireManager, h(async (req, res) => {
+  const id = String(req.params.id); if (!/^bk-[0-9a-z-]{8,60}$/.test(id)) throw httpErr(400, 'Sauvegarde invalide.');
+  const f = await store.files.get(id); if (!f) throw httpErr(404, 'Sauvegarde introuvable.');
+  audit(req.user, 'backup', { what: 'Sauvegarde téléchargée', id });
+  res.set({ 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="${id}.json.gz"`, 'Cache-Control': 'no-store' }).send(bkDec(f.data));
+}));
+app.post('/api/admin/backups/:id/restore', requireStaff, requireManager, h(async (req, res) => {
+  const id = String(req.params.id); if (!/^bk-[0-9a-z-]{8,60}$/.test(id)) throw httpErr(400, 'Sauvegarde invalide.');
+  if (String(req.body?.confirm || '') !== 'RESTAURER') throw httpErr(400, 'Tapez RESTAURER pour confirmer.');
+  const f = await store.files.get(id); if (!f) throw httpErr(404, 'Sauvegarde introuvable.');
+  const snap = JSON.parse(zlib.gunzipSync(bkDec(f.data)).toString());
+  await makeBackup('avant-restauration', req.user.name);
+  let n = 0;
+  for (const [col, list] of Object.entries(snap.docs || {})) {
+    if (BK_SKIP.has(col) || ['user-sec', 'audit', 'backup-log'].includes(col)) continue;
+    const want = new Set(list.map(x => x.id));
+    for (const x of allDocs(col)) if (!want.has(x.id)) store.del(col, x.id);
+    for (const { id: did, ...d } of list) { putDoc(col, did, d); n++; }
+  }
+  await store.flush(); audit(req.user, 'backup', { what: `Restauration de la sauvegarde du ${new Date(snap.at).toLocaleString('fr-FR')}`, id });
+  notify({ title: '♻️ Données restaurées', tags: ['recycle'], priority: 4, click: BASE_URL, message: `Par ${req.user.name} : sauvegarde du ${new Date(snap.at).toLocaleString('fr-FR')} (${n} éléments). Une sauvegarde de l’état précédent a été faite.` }).catch(() => {});
+  res.json({ ok: true, n });
+}));
+
+/* ================= Surveillance : état du site, erreurs, lenteurs ================= */
+
+const monAlert = (title, e) => { monPush('errors', { path: 'serveur', msg: String(e && e.message || e).slice(0, 200) }); if (!limited('monerr', 3, 3600e3)) notify({ title, tags: ['rotating_light'], priority: 4, click: BASE_URL, message: String(e && e.stack || e).slice(0, 500) }).catch(() => {}); };
+process.on('unhandledRejection', e => { console.error('Promesse rejetée :', e); monAlert('🚨 Erreur sur le serveur', e); });
+let lastFail = 0; setInterval(() => { const f = store.failCount ? store.failCount() : 0; if (f > lastFail) { monAlert('🚨 Écriture en base impossible', `${f - lastFail} enregistrement(s) n’ont pas pu être écrits dans Supabase.`); lastFail = f; } }, 60e3).unref();
+app.get('/api/health', h(async (req, res) => {
+  if (limited('health:' + req.ip, 60, 600e3)) throw httpErr(429, 'Trop de requêtes.');
+  const t0 = Date.now(); let db = true; try { await store.ping(); } catch (e) { db = false; }
+  res.status(db ? 200 : 503).json({ ok: db, db, ms: Date.now() - t0, uptime: Math.round(process.uptime()) });
+}));
+app.get('/api/admin/monitor', requireStaff, requireManager, (req, res) => res.json({ started: MON.started, uptime: Math.round(process.uptime()), mem: Math.round(process.memoryUsage().rss / 1e6), slow: MON.slow, errors: MON.errors, health: BASE_URL + '/api/health', failures: store.failCount ? store.failCount() : 0 }));
+
+/* ================= Données personnelles : effacement sur demande, purge automatique ================= */
+app.post('/api/orders/:id/forget', h((req, res) => {
+  if (limited('forget:' + req.ip, 5, 3600e3)) throw httpErr(429, 'Trop de demandes.');
+  const id = req.params.id, o = validId(id) && getDoc('orders', id);
+  if (!o || !req.body?.t || !safeEq(o.token, String(req.body.t))) throw httpErr(404, 'Commande introuvable.');
+  const digits = String(o.customer?.phone || '').replace(/\D/g, '').slice(-8);
+  const mine = allDocs('orders').filter(x => x.id === id || (digits.length === 8 && String(x.customer?.phone || '').replace(/\D/g, '').slice(-8) === digits));
+  if (mine.some(x => !['livree', 'annulee'].includes(x.status))) throw httpErr(400, 'Une commande est encore en cours : vos données pourront être effacées après la livraison.');
+  const owed = digits.length === 8 && allDocs('clients').some(c => String(c.phone || '').replace(/\D/g, '').slice(-8) === digits && partyBalanceS(c.id) > 0);
+  if (owed) throw httpErr(400, 'Un montant reste à régler auprès de la boutique : contactez-nous pour effacer vos données.');
+  for (const x of mine) patchDoc('orders', x.id, { customer: { name: 'Client effacé', phone: '', address: '', city: x.customer?.city || '', note: '', country: x.customer?.country || 'ML' }, forgotten: Date.now() });
+  if (digits.length === 8) { for (const c of allDocs('clients')) if (String(c.phone || '').replace(/\D/g, '').slice(-8) === digits) store.del('clients', c.id);
+    for (const c of allDocs('carts')) if (String(c.contact?.phone || '').replace(/\D/g, '').slice(-8) === digits) store.del('carts', c.id); }
+  for (const s of allDocs('push-subs')) if ((s.orders || []).some(x => mine.some(m => m.id === x))) store.del('push-subs', s.id);
+  audit(null, 'privacy', { what: `Données effacées à la demande du client (${mine.length} commande(s))`, email: 'client' });
+  res.json({ ok: true, n: mine.length });
+}));
+function partyBalanceS(cid) { return allDocs('fin-ledger').filter(l => l.partyType === 'client' && l.partyId === cid).reduce((t, l) => t + (l.kind === 'facture' ? 1 : -1) * (Number(l.amount) || 0), 0); }
+setInterval(() => { try { const now = Date.now();
+  for (const o of allDocs('orders')) if (o.customer?.geo && ['livree', 'annulee'].includes(o.status) && now - (o.updatedAt || o.createdAt || 0) > 7 * 864e5) { const { geo, geoAt, geoBy, ...c } = o.customer; patchDoc('orders', o.id, { customer: c }); }
+  for (const p of allDocs('driver-pos')) if (now - (p.at || 0) > 2 * 864e5) store.del('driver-pos', p.id);
+} catch (e) { console.warn('Purge :', e.message); } }, 6 * 3600e3).unref();
+
+/* ================= Résumé du matin au gérant (notification à 8 h) ================= */
+setInterval(() => { try {
+  const s = settings(); if (s.morningOn === false || new Date().getUTCHours() < 8) return; const log = getDoc('morning-log', 'main') || {}; if (log.last === today()) return;
+  putDoc('morning-log', 'main', { last: today(), at: Date.now() });
+  const y = addDays(today(), -1), from = Date.parse(y + 'T00:00:00Z'), to = from + 864e5, os = allDocs('orders').filter(o => o.status !== 'annulee');
+  const yd = os.filter(o => o.createdAt >= from && o.createdAt < to), ca = yd.reduce((t, o) => t + (o.total || 0), 0);
+  const toConfirm = os.filter(o => o.status === 'en_attente' && o.payment?.method === 'cod' && !(o.confirm && o.confirm.state === 'ok')).length;
+  const toShip = os.filter(o => ['payee', 'preparation'].includes(o.status) || (o.status === 'en_attente' && o.confirm && o.confirm.state === 'ok')).length;
+  const out = allDocs('products').filter(p => p.active !== false && !isPartnerS(p) && !isDsS(p) && (Number(p.stock) || 0) <= 0).length;
+  const rev = allDocs('reviews').filter(r => r.status === 'pending' || r.approved === false).length;
+  notify({ title: `☀️ Bonjour ! Hier : ${yd.length} commande(s), ${money(ca)}`, tags: ['sunny'], priority: 3, click: BASE_URL,
+    message: [`À confirmer : ${toConfirm}`, `À préparer ou expédier : ${toShip}`, out ? `En rupture : ${out} produit(s)` : '', rev ? `Avis à modérer : ${rev}` : '', 'Détails : Gestion › Tableau de bord'].filter(Boolean).join('\n') }).catch(() => {});
+} catch (e) { console.warn('Résumé du matin :', e.message); } }, 15 * 60e3).unref();
+
 /* Test des notifications (équipe) */
 app.post('/api/admin/notify-test', requireStaff, h(async (req, res) => {
   if (!NTFY.topic) throw httpErr(400, 'Ajoutez la variable NTFY_TOPIC sur Render pour activer les notifications.');
@@ -2127,11 +2394,14 @@ app.patch('/api/admin/users/:id', requireStaff, requireManager, h((req, res) => 
   const role = req.body?.role;
   if (!ROLES.includes(role)) throw httpErr(400, 'Rôle invalide.');
   if (req.params.id === req.user.id && role !== 'Gérant') throw httpErr(400, 'Vous ne pouvez pas retirer votre propre rôle de gérant.');
-  store.users.setRole(req.params.id, role); res.json({ ok: true });
+  const before = store.users.byId(req.params.id); store.users.setRole(req.params.id, role);
+  if (before && before.role !== role) { const s = secOf(req.params.id); s.sessions = {}; putDoc('user-sec', req.params.id, s); }
+  audit(req.user, 'user', { what: `Rôle de ${before ? before.name : req.params.id} : ${before ? before.role : '?'} → ${role}` }); res.json({ ok: true });
 }));
 app.delete('/api/admin/users/:id', requireStaff, requireManager, h((req, res) => {
   if (req.params.id === req.user.id) throw httpErr(400, 'Vous ne pouvez pas supprimer votre propre compte.');
-  store.users.remove(req.params.id); res.json({ ok: true });
+  const before = store.users.byId(req.params.id); store.users.remove(req.params.id); store.del('user-sec', req.params.id);
+  audit(req.user, 'user', { what: `Compte supprimé : ${before ? before.name + ' (' + before.email + ')' : req.params.id}` }); res.json({ ok: true });
 }));
 
 /* ================= Partage : aperçu des liens, images produits, catalogue Facebook ================= */
@@ -2408,7 +2678,7 @@ function sendPage(req, res) {
   res.status(kind === 'notfound' ? 404 : 200).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }).send(html);
 }
 app.get(['/', '/index.html'], sendPage);
-app.get(['/produit/:slug', '/offre/:slug', '/categorie/:slug', '/guide', '/a-propos', '/conseils', '/conseils/:slug'], sendPage);
+app.get(['/produit/:slug', '/offre/:slug', '/categorie/:slug', '/guide', '/a-propos', '/confidentialite', '/conseils', '/conseils/:slug'], sendPage);
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /go/\nDisallow: /*?espace=\nDisallow: /*?livreur=\nDisallow: /*?payer=\nDisallow: /*?livre=\nDisallow: /*?pay=\n\nSitemap: ${BASE_URL}/sitemap.xml\n`);
 });
@@ -2441,6 +2711,7 @@ app.get('/sitemap.xml', (req, res) => {
   const last = live.reduce((t, p) => Math.max(t, p.updatedAt || p.createdAt || 0), 0);
   const urls = [`<url><loc>${x(BASE_URL + '/')}</loc><lastmod>${d(last)}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>`,
     `<url><loc>${x(BASE_URL + '/guide')}</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>`,
+    `<url><loc>${x(BASE_URL + '/confidentialite')}</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>`,
     `<url><loc>${x(BASE_URL + '/a-propos')}</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>`,
     ...(pubArticles().length ? [`<url><loc>${x(BASE_URL + '/conseils')}</loc><lastmod>${d(pubArticles()[0].updatedAt || pubArticles()[0].publishedAt)}</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>`] : []),
     ...pubArticles().map(a => `<url><loc>${x(BASE_URL + articlePath(a))}</loc><lastmod>${d(a.updatedAt || a.publishedAt)}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority>${articleCover(a) ? `<image:image><image:loc>${x(articleCover(a).startsWith('http') ? articleCover(a) : BASE_URL + articleCover(a))}</image:loc><image:title>${x(a.title)}</image:title></image:image>` : ''}</url>`),
@@ -2448,18 +2719,32 @@ app.get('/sitemap.xml', (req, res) => {
     ...live.filter(p => !isPartnerS(p)).map(p => `<url><loc>${x(BASE_URL + canonPath(p))}</loc><lastmod>${d(p.updatedAt || p.createdAt)}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority><image:image><image:loc>${x(productImage(p.id, p))}</image:loc><image:title>${x(p.name)}</image:title></image:image></url>`)];
   res.type('application/xml').set('Cache-Control', 'public, max-age=900').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.join('\n')}\n</urlset>\n`);
 });
-app.get('/img/p/:id', (req, res) => {
+/* Photos optimisées : redimensionnées et converties en WebP (beaucoup plus légères), gardées en mémoire */
+let sharp = null; try { sharp = require('sharp'); sharp.cache(false); sharp.concurrency(1); } catch (e) { console.warn('Optimisation des images indisponible :', e.message); }
+const IMGC = new Map(); let imgcBytes = 0;
+const imgV = (id, data) => crypto.createHash('md5').update(String(data).length + ':' + String(data).slice(-64)).digest('hex').slice(0, 10);
+async function sendImg(req, res, key, data, maxAge) {
+  const m = /^data:(image\/[a-z+.-]+);base64,(.+)$/i.exec(data || ''); if (!m) return false;
+  const w = Math.max(0, Math.min(1600, parseInt(req.query.w) || 0)), webp = /image\/webp/.test(req.get('accept') || ''), cache = req.query.v ? 'public, max-age=31536000, immutable' : `public, max-age=${maxAge}`;
+  if (sharp && w && !/svg|gif/.test(m[1])) {
+    const k = `${key}|${req.query.v || imgV(key, data)}|${w}|${webp ? 'w' : 'j'}`; let hit = IMGC.get(k);
+    if (!hit) { try { const img = sharp(Buffer.from(m[2], 'base64'), { failOn: 'none' }).rotate().resize({ width: w, withoutEnlargement: true });
+        const buf = webp ? await img.webp({ quality: 78 }).toBuffer() : await img.jpeg({ quality: 80, mozjpeg: true }).toBuffer();
+        hit = { buf, type: webp ? 'image/webp' : 'image/jpeg' }; IMGC.set(k, hit); imgcBytes += buf.length;
+        while (imgcBytes > 60e6 && IMGC.size) { const [k0, v0] = IMGC.entries().next().value; IMGC.delete(k0); imgcBytes -= v0.buf.length; } } catch (e) { hit = null; } }
+    else { IMGC.delete(k); IMGC.set(k, hit); }
+    if (hit) { res.set({ 'Content-Type': hit.type, 'Cache-Control': cache, Vary: 'Accept' }).send(hit.buf); return true; }
+  }
+  res.set({ 'Content-Type': m[1], 'Cache-Control': cache }).send(Buffer.from(m[2], 'base64')); return true;
+}
+app.get('/img/p/:id', h(async (req, res) => {
   const p = validId(req.params.id) && getDoc('products', req.params.id);
-  const m = p && /^data:(image\/[a-z+.-]+);base64,(.+)$/i.exec(p.image || '');
-  if (!m) return res.redirect(302, '/og-image.jpg');
-  res.set({ 'Content-Type': m[1], 'Cache-Control': 'public, max-age=3600' }).send(Buffer.from(m[2], 'base64'));
-});
-app.get('/img/pi/:id', (req, res) => {
+  if (!p || !(await sendImg(req, res, 'p:' + req.params.id, p.image, 3600))) res.redirect(302, '/og-image.jpg');
+}));
+app.get('/img/pi/:id', h(async (req, res) => {
   const d = validId(req.params.id) && getDoc('product-images', req.params.id);
-  const m = d && /^data:(image\/[a-z+.-]+);base64,(.+)$/i.exec(d.data || '');
-  if (!m) return res.status(404).end();
-  res.set({ 'Content-Type': m[1], 'Cache-Control': 'public, max-age=86400' }).send(Buffer.from(m[2], 'base64'));
-});
+  if (!d || !(await sendImg(req, res, 'pi:' + req.params.id, d.data, 86400))) res.status(404).end();
+}));
 /* Flux catalogue lu automatiquement par Facebook (Meta Commerce Manager) */
 app.get('/catalogue.csv', (req, res) => {
   const s = settings();
@@ -2477,7 +2762,13 @@ app.get('/catalogue.csv', (req, res) => {
 app.use(express.static(path.join(__dirname, 'public'), { index: false, maxAge: '1h' }));
 app.use((req, res) => res.status(404).json({ error: 'Introuvable.' }));
 
-store.init().then(ensureManager).then(() => app.listen(PORT, () => {
+/* Chiffre les clés secrètes encore enregistrées en clair (une seule fois) */
+function migrateSecrets() {
+  try { const w = getDoc('wa-config', 'main'); if (w && w.token && !String(w.token).startsWith('enc:v1:')) putDoc('wa-config', 'main', { ...w, token: encSecret(w.token) });
+    const m = getDoc('social-config', 'meta'); if (m && m.pageToken && !String(m.pageToken).startsWith('enc:v1:')) putDoc('social-config', 'meta', { ...m, pageToken: encSecret(m.pageToken) });
+    const sc = getDoc('social-config', 'main'); if (sc && ((sc.pageToken && !String(sc.pageToken).startsWith('enc:v1:')) || (sc.appSecret && !String(sc.appSecret).startsWith('enc:v1:')))) socPut({ ...sc, pageToken: decSecret(sc.pageToken), appSecret: decSecret(sc.appSecret) });
+  } catch (e) { console.warn('Chiffrement des clés :', e.message); } }
+store.init().then(ensureManager).then(migrateSecrets).then(() => app.listen(PORT, () => {
   console.log(`foûfoûni-Market sur ${BASE_URL} (port ${PORT})`);
   console.log(`Paiements : Wave ${CONFIGURED.wave ? 'configuré' : 'non configuré'} · Orange Money ${CONFIGURED.orange ? 'configuré' : 'non configuré'}`);
   console.log(NTFY.topic ? `Notifications ntfy actives (sujet ${NTFY.topic.slice(0, 4)}…, panier abandonné après ${ABANDON_MIN} min)` : 'Notifications ntfy désactivées (variable NTFY_TOPIC absente)');

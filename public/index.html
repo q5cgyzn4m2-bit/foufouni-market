@@ -855,6 +855,12 @@ tr.click:hover td{background:var(--surface-2)}
 .sess-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between;padding:10px 14px;border-radius:12px;background:rgba(60,170,105,.13);border:1px solid rgba(60,170,105,.45);margin-bottom:12px;font-size:14px;color:inherit}
 .ds-grp{padding:10px 0;border-top:1px solid var(--line)}.ds-grp:first-of-type{border-top:0;padding-top:0}
 .ds-note{margin-bottom:8px}
+.hp-f{position:absolute!important;left:-9999px!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none}
+.bk-codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin-top:8px}.bk-codes code{font:700 15px ui-monospace,monospace;padding:6px 8px;border:1px dashed var(--line);border-radius:8px;text-align:center}
+.au-list{max-height:420px;overflow:auto;margin-top:10px;border-top:1px solid var(--line)}.au-row{display:grid;grid-template-columns:92px 120px 1fr;gap:8px;padding:7px 2px;border-bottom:1px solid var(--line);font-size:13px}.au-t{opacity:.7}.au-w{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:560px){.au-row{grid-template-columns:1fr}.au-t{font-size:11px}}
+.mn-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}.mn-c{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(127,127,127,.06);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.mn-c span{font-size:20px}.mn-c b{font-size:22px;line-height:1.1}.mn-c small{opacity:.8;font-size:12px;line-height:1.25}.mn-c.warn{border-color:rgba(230,170,40,.7);background:rgba(230,170,40,.12)}
 .live-box{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:12px;border-radius:14px;border:1px solid rgba(60,170,105,.55);background:rgba(60,170,105,.12)}
 .live-dot{width:12px;height:12px;border-radius:50%;background:#3CAA69;flex:0 0 auto;box-shadow:0 0 0 0 rgba(60,170,105,.6);animation:liveP 1.6s infinite}
 @keyframes liveP{0%{box-shadow:0 0 0 0 rgba(60,170,105,.6)}70%{box-shadow:0 0 0 12px rgba(60,170,105,0)}100%{box-shadow:0 0 0 0 rgba(60,170,105,0)}}
@@ -1192,7 +1198,7 @@ function render(){
   const a = document.activeElement, fid = a && a.id, ss = a && a.selectionStart;
   renderTop(); renderBnav();
   if(!S.ready) return;
-  if(!S._blogDeep){ S._blogDeep = true; const ut = urlTarget(); if(ut.kind==='blog') S.view='blog'; else if(ut.kind==='art'){ S.view='article'; S.aid=ut.id; } else if(ut.kind==='about') S.view='about'; else if(ut.kind==='lot'){ S.view='bundle'; S.bid=ut.id; } }
+  if(!S._blogDeep){ S._blogDeep = true; const ut = urlTarget(); if(ut.kind==='blog') S.view='blog'; else if(ut.kind==='art'){ S.view='article'; S.aid=ut.id; } else if(ut.kind==='about') S.view='about'; else if(ut.kind==='privacy') S.view='privacy'; else if(ut.kind==='lot'){ S.view='bundle'; S.bid=ut.id; } }
   const m = $('#main');
   /* garder les modifications pas encore enregistrées d'un formulaire quand la page se redessine (rafraîchissement automatique) */
   const pageKey = S.view+'|'+(S.tab||'')+'|'+(S.posTab||''), keep = [];
@@ -1210,6 +1216,7 @@ function render(){
   else if(S.view==='guide') m.innerHTML = viewGuide();
   else if(S.view==='bundle') m.innerHTML = viewBundle();
   else if(S.view==='about') m.innerHTML = viewAbout();
+  else if(S.view==='privacy') m.innerHTML = viewPrivacy();
   else if(S.view==='orders') m.innerHTML = viewMyOrders();
   else if(S.view==='pos' && S.isAdmin) m.innerHTML = viewPos();
   else if(S.view==='admin' && S.isAdmin) m.innerHTML = viewAdmin();
@@ -1474,7 +1481,7 @@ function viewShop(){
     ${home?flagsBand():''}${instBar}
     <footer class="shop-foot"><div><span class="fb">${esc(st.shopName)}</span><p style="margin-top:10px">${esc(st.intro)}</p></div>
       <div><h4>Paiement sécurisé</h4><p>${esc(enabledProcs().map(([k])=>PROCESSORS[k].name).join(', ')||'En espèces à la réception')}.</p>${payRow(false)}</div>
-      <div><h4>Livraison</h4><p>À ${esc(st.city)}, offerte dès ${fmt(st.freeFrom)} d’achat, et partout en Afrique de l’Ouest. Retrait en boutique possible.</p><button class="btn ghost sm" data-a="install" style="margin-top:10px">📲 Installer l’application</button> <button class="btn ghost sm" data-a="guide" style="margin-top:10px">📖 Guide d’achat</button>${isServer()?' <button class="btn ghost sm" data-a="proOpen" style="margin-top:10px">💼 Espace Pro</button>':''} <a class="btn ghost sm" href="${esc(aboutPath())}" data-a="about" style="margin-top:10px">ℹ️ À propos</a>${isServer()&&!S.isAdmin?' <button class="btn ghost sm" data-srv="login" style="margin-top:10px">🔐 Espace équipe</button>':''} ${pubArticles().length?'<button class="btn ghost sm" data-a="blog" style="margin-top:10px">💡 Conseils</button>':''}</div>
+      <div><h4>Livraison</h4><p>À ${esc(st.city)}, offerte dès ${fmt(st.freeFrom)} d’achat, et partout en Afrique de l’Ouest. Retrait en boutique possible.</p><button class="btn ghost sm" data-a="install" style="margin-top:10px">📲 Installer l’application</button> <button class="btn ghost sm" data-a="guide" style="margin-top:10px">📖 Guide d’achat</button>${isServer()?' <button class="btn ghost sm" data-a="proOpen" style="margin-top:10px">💼 Espace Pro</button>':''} <a class="btn ghost sm" href="${esc(aboutPath())}" data-a="about" style="margin-top:10px">ℹ️ À propos</a> <a class="btn ghost sm" href="${isServer()?'/confidentialite':'?confidentialite=1'}" data-a="privacy" style="margin-top:10px">🔒 Confidentialité</a>${isServer()&&!S.isAdmin?' <button class="btn ghost sm" data-srv="login" style="margin-top:10px">🔐 Espace équipe</button>':''} ${pubArticles().length?'<button class="btn ghost sm" data-a="blog" style="margin-top:10px">💡 Conseils</button>':''}</div>
       <div><h4>Nous contacter</h4><p>${st.phone?`📞 <a href="tel:${esc(st.phone.replace(/\s/g,''))}" style="color:var(--indigo)">${esc(st.phone)}</a>${st.phone2?` · <a href="tel:${esc(st.phone2.replace(/\s/g,''))}" style="color:var(--indigo)">${esc(st.phone2)}</a>`:''}<br>`:''}${st.whatsapp?`<a href="https://wa.me/${waNumber(st.whatsapp)}" target="_blank" rel="noopener" style="color:#25D366;font-weight:700;display:inline-flex;align-items:center">${WA_ICON}WhatsApp ${esc(st.whatsapp)}</a><br>`:''}${st.email?`✉️ <a href="mailto:${esc(st.email)}" style="color:var(--indigo)">${esc(st.email)}</a><br>`:''}${st.address?`📍 ${esc(st.address)}${st.city?', '+esc(st.city):''}<br>`:''}${st.hours?`🕘 ${esc(st.hours)}`:''}${!st.phone&&!st.whatsapp&&!st.email&&!st.address?'Notre équipe vous répond à la livraison et en boutique.':''}</p></div></footer>
     ${S.products.some(isPartner)?`<p class="aff-note" style="text-align:center;margin:0 0 6px">Certains produits sont proposés via des liens partenaires (marqués « Partenaire ») : nous pouvons recevoir une commission, sans surcoût pour vous.${S.products.some(p=>isPartner(p)&&p.partner.platform==='amazon')?' '+AMAZON_NOTE:''}</p>`:''}
     <p class="foot-note">© ${new Date().getFullYear()} ${esc(st.legalName||st.shopName)}${st.legalForm?' · '+esc(st.legalForm):''}${st.capital?' au capital de '+esc(st.capital):''}${st.rccm?' · RCCM '+esc(st.rccm):''}${st.nif?' · NIF '+esc(st.nif):''}${st.address?' · '+esc(st.address)+(st.city?', '+esc(st.city):''):''}${st.country?' · '+esc(st.country):''}</p>`;
@@ -1810,6 +1817,112 @@ async function posQrPay(){
 }
 
 
+
+
+/* ===================== Gestion › Sécurité : mon compte, équipe, journal, sauvegardes, surveillance ===================== */
+const SEC = {d:null, at:0, audit:null, bk:null, mon:null, setup:null, codes:null, busy:false};
+async function secLoad(force){ if(!window.secApi || SEC.busy || (!force && Date.now()-SEC.at < 15000)) return; SEC.busy = true;
+  try{ SEC.d = await window.secApi('GET','/security');
+    if(isGerant()){ const [a, b, m] = await Promise.all([window.secApi('GET','/audit'+(S.auF?'?q='+encodeURIComponent(S.auF):'')).catch(()=>null), window.secApi('GET','/backups').catch(()=>null), window.secApi('GET','/monitor').catch(()=>null)]); SEC.audit = a; SEC.bk = b; SEC.mon = m; }
+  }catch(e){ SEC.err = e.message; } SEC.at = Date.now(); SEC.busy = false; if(S.view==='admin' && S.tab==='secu') schedule(); }
+const ago2 = t => { if(!t) return '—'; const m = Math.round((Date.now()-t)/60000); return m<2 ? 'à l’instant' : m<60 ? `il y a ${m} min` : m<1440 ? `il y a ${Math.round(m/60)} h` : dateFr(t); };
+const AUDIT_ACT = {login:'🔓 Connexion', login_fail:'⛔ Échec de connexion', login_lock:'🔒 Compte bloqué', create:'➕ Création', update:'✏️ Modification', delete:'🗑️ Suppression', security:'🛡️ Sécurité', user:'👤 Équipe', backup:'💾 Sauvegarde', fraud:'🚫 Fraude bloquée', privacy:'🧹 Données effacées'};
+const AUDIT_COL = {products:'Produit', orders:'Commande', settings:'Réglages', promos:'Code promo', clients:'Client', suppliers:'Fournisseur', 'fin-moves':'Trésorerie', 'fin-ledger':'Créance', costs:'Prix d’achat', 'cash-sessions':'Caisse', avoirs:'Avoir', bundles:'Lot', drivers:'Livreur', reviews:'Avis', purchases:'Achat', 'stock-moves':'Stock', pros:'Client pro', affiliates:'Ambassadeur'};
+function sec2faBanner(){ const t = S.my2fa; if(!isServer() || !t || !t.must) return '';
+  const late = Date.now() > t.until;
+  return `<div class="sess-bar ${late?'off':'warn'}" style="margin-bottom:14px"><span>🛡️ <b>Activez la double vérification</b> ${late?': obligatoire pour le gérant, la gestion est bloquée en attendant.':`avant le ${dateFr(t.until)} : elle protège votre compte même si votre mot de passe est volé.`}</span><button class="btn primary sm" data-a="mnGo" data-v="secu">Activer maintenant</button></div>`; }
+function paneSecu(){
+  if(!isServer()) return '<h2 style="font-size:24px">Sécurité</h2><p class="muted">Disponible sur le site en ligne.</p>';
+  secLoad(false); const d = SEC.d; if(!d) return `<h2 style="font-size:24px">Sécurité</h2><p class="muted">${SEC.err?esc(SEC.err):'Chargement…'}</p>`;
+  const me = d.me, g = isGerant();
+  return `<h2 style="font-size:24px;margin-bottom:6px">Sécurité</h2>
+  <div class="panel"><h3>🛡️ Double vérification ${me.twofa?'<span class="pill ok">activée</span>':me.mandatory?'<span class="pill bad">obligatoire</span>':'<span class="pill warn">désactivée</span>'}</h3>
+    ${me.twofa?`<p class="small" style="margin-top:0">À chaque connexion sur un nouvel appareil, un code à 6 chiffres de votre application d’authentification est demandé. Codes de secours restants : <b>${me.backupLeft}</b>${me.backupLeft<3?' <span class="pill warn">à renouveler</span>':''}.</p>
+      ${SEC.codes?secCodesBox(SEC.codes):''}<div class="fin-actions" style="margin:0"><button class="btn ghost sm" data-a="sec2faCodes">🔑 Nouveaux codes de secours</button>${me.mandatory?'':'<button class="btn ghost sm" data-a="sec2faOff">Désactiver</button>'}</div>`
+    : SEC.setup ? `<ol class="small soc-guide"><li>Installez <b>Google Authenticator</b> ou <b>Microsoft Authenticator</b> (gratuit) sur votre téléphone.</li><li>Dans l’application, touchez « + » puis « Scanner un code QR » et scannez ce code (ou saisissez la clé à la main).</li><li>Saisissez le code à 6 chiffres affiché pour ${esc(S.settings.shopName)}.</li></ol>
+      <div class="row" style="align-items:center;gap:16px"><div id="sec-qr" style="flex:0 0 auto;background:#fff;padding:8px;border-radius:10px;width:176px;height:176px"></div><div style="flex:1;min-width:200px"><div class="muted small">Clé (saisie manuelle)</div><code style="font-size:15px;letter-spacing:1px;word-break:break-all">${esc(SEC.setup.secret.replace(/(.{4})/g,'$1 ').trim())}</code>
+      <div class="field" style="margin-top:10px"><label for="sec-code">Code à 6 chiffres</label><input class="input" id="sec-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="max-width:180px;font-size:20px;letter-spacing:4px"></div><button class="btn primary" data-a="sec2faEnable">Activer</button><div class="xp-err" id="sec-err"></div></div></div>`
+    : `<p class="small" style="margin-top:0">Ajoute un code à 6 chiffres, donné par une application sur votre téléphone, en plus du mot de passe. Même si quelqu’un vole votre mot de passe, il ne peut pas entrer.${me.mandatory?' <b>Obligatoire pour le gérant.</b>':''}</p><button class="btn primary" data-a="sec2faSetup">Activer la double vérification</button>`}</div>
+  <div class="panel"><h3>💻 Appareils connectés à mon compte</h3>${me.sessions.map(x=>`<div class="soc-row" style="align-items:center"><span class="soc-ic">${/iPhone|Android/.test(x.ua)?'📱':'💻'}</span><div style="flex:1"><b>${esc(x.ua)}</b>${x.current?' <span class="pill ok">cet appareil</span>':''}<div class="muted small">Connecté ${dateFr(x.at)} · actif ${ago2(x.last)} · adresse ${esc(x.ip||'—')}</div></div>${x.current?'':`<button class="btn ghost sm" data-a="secRevoke" data-v="${esc(x.sid)}">Déconnecter</button>`}</div>`).join('')}
+    ${me.sessions.length>1?'<div class="fin-actions" style="margin:10px 0 0"><button class="btn ghost sm" data-a="secRevokeAll">Déconnecter tous les autres appareils</button></div>':''}</div>
+  <div class="panel"><h3>🔑 Changer mon mot de passe</h3><div class="row"><div class="field"><label for="sec-old">Mot de passe actuel</label><input class="input" id="sec-old" type="password" autocomplete="current-password"></div><div class="field"><label for="sec-new">Nouveau (10 caractères minimum, lettres et chiffres)</label><input class="input" id="sec-new" type="password" autocomplete="new-password"></div></div>
+    <button class="btn ghost" data-a="secPw">Changer le mot de passe</button><p class="muted small" style="margin:6px 0 0">Les autres appareils seront déconnectés.</p></div>
+  ${g?secManagerPanels(d):''}`;
+}
+function secCodesBox(codes){ return `<div class="test-note" style="margin:8px 0 12px"><b>Vos codes de secours</b> : chacun ne sert qu’une fois, si vous perdez votre téléphone. Notez-les sur papier ou imprimez-les et gardez-les en lieu sûr. Ils ne seront plus affichés.
+  <div class="bk-codes">${codes.map(c=>`<code>${esc(c)}</code>`).join('')}</div><div class="fin-actions" style="margin:8px 0 0"><button class="btn ghost sm" data-a="secCodesPrint">🖨 Imprimer</button><button class="btn ghost sm" data-a="secCodesHide">J’ai noté mes codes</button></div></div>`; }
+function secManagerPanels(d){ const a = SEC.audit, b = SEC.bk, m = SEC.mon, st = S.settings;
+  return `<div class="panel tbl-wrap"><h3>👥 Équipe</h3><table><thead><tr><th>Membre</th><th>Double vérification</th><th>Appareils</th><th>Dernière activité</th><th></th></tr></thead><tbody>
+    ${(d.users||[]).map(u=>`<tr><td><b class="small">${esc(u.name)}</b><div class="muted small">${esc(u.role)} · ${esc(u.email)}</div></td><td>${u.twofa?'<span class="pill ok">activée</span>':'<span class="pill warn">non</span>'}</td><td>${u.sessions}</td><td class="small">${ago2(u.last)}</td>
+      <td style="white-space:nowrap">${u.id!==S.uid?`${u.sessions?`<button class="btn ghost sm" data-a="secKick" data-id="${u.id}">Déconnecter</button>`:''}${u.twofa?` <button class="btn ghost sm" data-a="secReset2fa" data-id="${u.id}" title="Téléphone perdu">Réinitialiser le code</button>`:''}`:''}</td></tr>`).join('')}</tbody></table>
+    <p class="muted small" style="margin:8px 0 0">Quand un employé quitte la boutique : supprimez son compte dans Gestion › Équipe, il est déconnecté partout immédiatement.</p></div>
+  <div class="panel"><h3>📜 Journal des actions</h3><div class="row" style="align-items:flex-end;gap:8px"><div class="field" style="margin:0"><label for="au-q">Rechercher</label><input class="input" id="au-q" value="${esc(S.auF||'')}" placeholder="Nom, produit, commande, prix…"></div><button class="btn ghost" style="flex:0" data-a="auSearch">Chercher</button></div>
+    ${a?`<div class="au-list">${a.items.map(x=>`<div class="au-row"><span class="au-t">${new Date(x.at).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</span><span class="au-w">${esc(x.name||'—')}</span><span class="au-a">${AUDIT_ACT[x.action]||esc(x.action)}${x.col?' · '+esc(AUDIT_COL[x.col]||x.col):''}${x.label?' « '+esc(x.label)+' »':''}${x.what?' · '+esc(x.what):''}${x.diff?`<div class="muted small">${esc(x.diff)}</div>`:''}${x.ip&&/login/.test(x.action)?`<span class="muted small"> · ${esc(x.ip)}${x.ua?' · '+esc(x.ua):''}</span>`:''}</span></div>`).join('')||'<p class="muted small">Aucune action enregistrée.</p>'}</div><p class="muted small" style="margin:6px 0 0">${a.total} action${a.total>1?'s':''} · les 8 000 dernières sont gardées.</p>`:'<p class="muted small">Chargement…</p>'}</div>
+  <div class="panel"><h3>💾 Sauvegardes</h3><p class="small" style="margin-top:0">Une sauvegarde chiffrée de toutes vos données (produits, commandes, clients, caisse, trésorerie, réglages) est faite <b>chaque nuit</b>. Les 5 dernières sont gardées. Les photos ne sont pas incluses (elles changent rarement).</p>
+    ${b?`${b.log&&b.log.at?`<p class="small">Dernière sauvegarde : <b>${dateFr(b.log.at)}</b> ${b.log.ok===false?'<span class="pill bad">échec : '+esc(b.log.error||'')+'</span>':'<span class="pill ok">réussie</span>'}</p>`:''}
+      <div class="tbl-wrap"><table><tbody>${b.items.map(f=>`<tr><td class="small"><b>${dateFr(f.created)}</b><div class="muted">${/auto$/.test(f.id)?'automatique':/avant-restauration/.test(f.id)?'avant restauration':'manuelle'} · ${(f.size/1e6).toFixed(1).replace('.',',')} Mo</div></td><td style="white-space:nowrap;text-align:right"><a class="btn ghost sm" href="/api/admin/backups/${esc(f.id)}" download>⬇️ Télécharger</a> <button class="btn ghost sm" data-a="bkRestore" data-id="${esc(f.id)}">♻️ Restaurer</button></td></tr>`).join('')||'<tr><td class="muted small">Aucune sauvegarde pour l’instant.</td></tr>'}</tbody></table></div>`:'<p class="muted small">Chargement…</p>'}
+    <div class="fin-actions" style="margin:10px 0 0"><button class="btn primary sm" data-a="bkNow">💾 Sauvegarder maintenant</button></div>
+    <p class="muted small" style="margin:6px 0 0">Conseil : téléchargez une sauvegarde chaque semaine et gardez-la sur votre ordinateur ou une clé USB. Une restauration remplace les données actuelles (une copie de l’état actuel est faite juste avant). Les comptes de l’équipe ne sont pas modifiés.</p></div>
+  <div class="panel"><h3>📡 Surveillance du site</h3>${m?`<div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="kpi"><span>En ligne depuis</span><b>${m.uptime>86400?Math.floor(m.uptime/86400)+' j':Math.floor(m.uptime/3600)+' h'}</b></div><div class="kpi"><span>Mémoire</span><b>${m.mem} Mo</b></div><div class="kpi ${m.errors.length?'k-out':''}"><span>Erreurs récentes</span><b>${m.errors.length}</b></div></div>
+      ${m.slow.length||m.errors.length?`<div class="small">${[...m.errors.map(e=>`🚨 ${dateFr(e.at)} · ${esc(e.path)} ${esc(e.msg||e.code||'')}`), ...m.slow.slice(0,5).map(e=>`🐢 ${dateFr(e.at)} · ${esc(e.path)} : ${(e.ms/1000).toFixed(1)} s`)].join('<br>')}</div>`:'<p class="small" style="color:var(--kola)">✓ Aucune erreur ni lenteur depuis le dernier démarrage.</p>'}
+      <h4 style="margin:12px 0 6px">Être prévenu si le site tombe (gratuit)</h4><ol class="small soc-guide"><li>Créez un compte gratuit sur <b>uptimerobot.com</b>.</li><li>« Add New Monitor » › type <b>HTTP(s)</b> › adresse : <code>${esc(m.health)}</code> › intervalle 5 minutes.</li><li>Ajoutez votre e-mail ou l’application UptimeRobot pour les alertes.</li></ol>
+      <p class="muted small" style="margin:0">Bonus : si votre hébergement Render est en formule gratuite, cette visite toutes les 5 minutes empêche le site de s’endormir, donc plus d’attente de 30 secondes pour le premier client.</p>`:'<p class="muted small">Chargement…</p>'}</div>
+  <div class="panel"><h3>🚫 Anti-fraude et résumé du matin</h3><div class="row"><div class="field"><label for="sf-big">Grosse commande à la livraison à vérifier à partir de (FCFA)</label><input class="input" id="sf-big" inputmode="numeric" value="${st.bigFrom||150000}"></div><div class="field"><label for="sf-max">Commandes en cours maximum par numéro</label><input class="input" id="sf-max" inputmode="numeric" value="${st.maxOpenCod||3}"></div></div>
+    <label class="check-row" style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" id="sf-morning" ${st.morningOn!==false?'checked':''}> Recevoir le résumé du matin à 8 h (notification)</label>
+    <p class="muted small" style="margin:0 0 10px">Les robots qui remplissent les formulaires sont bloqués automatiquement. Les grosses commandes à la livraison sont marquées « ⚠️ À appeler » : appelez le client avant d’expédier.</p><button class="btn primary sm" data-a="sfSave">Enregistrer</button></div>`;
+}
+async function secAction(a, el, id){
+  const api = window.secApi;
+  try{
+    if(a==='sec2faSetup'){ SEC.setup = await api('POST','/security/2fa/setup',{}); schedule(); ensureQR().then(()=>{ const q = $('#sec-qr'); if(q) q.innerHTML = qrSVG(SEC.setup.uri, 160); }).catch(()=>{}); setTimeout(()=>$('#sec-code')?.focus(), 80); }
+    else if(a==='sec2faEnable'){ const r = await api('POST','/security/2fa/enable',{code:$('#sec-code').value}); SEC.setup = null; SEC.codes = r.backup; S.my2fa = {on:true, must:false, until:0}; SEC.at = 0; toast('✅ Double vérification activée'); await secLoad(true); }
+    else if(a==='sec2faCodes'){ const code = prompt('Saisissez le code à 6 chiffres de votre application'); if(!code) return; const r = await api('POST','/security/2fa/backup',{code}); SEC.codes = r.backup; schedule(); }
+    else if(a==='sec2faOff'){ const pw = prompt('Votre mot de passe pour désactiver la double vérification'); if(!pw) return; await api('POST','/security/2fa/disable',{password:pw}); SEC.at = 0; toast('Double vérification désactivée'); secLoad(true); }
+    else if(a==='secCodesHide'){ SEC.codes = null; schedule(); }
+    else if(a==='secCodesPrint'){ printDoc(`<div style="font:14px sans-serif"><h2>${esc(S.settings.shopName)} : codes de secours</h2><p>${esc(S.myName||'')} · ${dateFr(Date.now())}</p><p>Chaque code ne sert qu’une fois.</p>${SEC.codes.map(c=>`<p style="font:18px monospace">☐ ${esc(c)}</p>`).join('')}</div>`); }
+    else if(a==='secRevoke'){ await api('POST','/security/revoke',{sid:el.dataset.v}); toast('Appareil déconnecté'); secLoad(true); }
+    else if(a==='secRevokeAll'){ if(!confirm('Déconnecter tous vos autres appareils ?')) return; await api('POST','/security/revoke',{all:true}); toast('Autres appareils déconnectés'); secLoad(true); }
+    else if(a==='secKick'){ if(!confirm('Déconnecter ce membre de tous ses appareils ?')) return; await api('POST','/security/revoke',{uid:id}); toast('Membre déconnecté partout'); secLoad(true); }
+    else if(a==='secReset2fa'){ if(!confirm('Réinitialiser la double vérification de ce membre (téléphone perdu) ? Il sera déconnecté et devra la réactiver.')) return; await api('POST','/security/2fa/reset',{uid:id}); toast('Double vérification réinitialisée'); secLoad(true); }
+    else if(a==='secPw'){ await api('POST','/security/password',{old:$('#sec-old').value, password:$('#sec-new').value}); $('#sec-old').value = $('#sec-new').value = ''; toast('Mot de passe changé'); secLoad(true); }
+    else if(a==='auSearch'){ S.auF = $('#au-q').value.trim(); SEC.at = 0; secLoad(true); }
+    else if(a==='bkNow'){ el.disabled = true; el.textContent = 'Sauvegarde…'; const r = await api('POST','/backups',{}); toast(`💾 Sauvegarde faite (${(r.size/1e6).toFixed(1).replace('.',',')} Mo)`); SEC.at = 0; secLoad(true); }
+    else if(a==='bkRestore'){ const v = prompt('Restaurer cette sauvegarde remplace les données actuelles (une copie de l’état actuel est faite avant). Tapez RESTAURER pour confirmer.'); if(v!=='RESTAURER') return; el.disabled = true; const r = await api('POST','/backups/'+encodeURIComponent(id)+'/restore',{confirm:v}); toast(`♻️ ${r.n} éléments restaurés`); setTimeout(()=>location.reload(), 1200); }
+    else if(a==='sfSave'){ const s2 = structuredClone(S.settings); s2.bigFrom = Math.max(0, parseInt(($('#sf-big').value||'').replace(/\s/g,''))||150000); s2.maxOpenCod = Math.max(1, Math.min(20, parseInt($('#sf-max').value)||3)); s2.morningOn = $('#sf-morning').checked; await put('settings','main',s2); S.settings = s2; toast('Réglages enregistrés'); schedule(); }
+  }catch(e){ const er = $('#sec-err'); if(er && a==='sec2faEnable') er.textContent = e.message; else toast(e.message||'Action impossible.'); if(el){ el.disabled = false; } }
+}
+
+/* ===================== Ce matin : l'essentiel de la journée en un écran ===================== */
+function morningPanel(){
+  const y0 = new Date(); y0.setHours(0,0,0,0); const t0 = y0.getTime(), yst = t0-864e5, os = S.orders.filter(o=>o.status!=='annulee');
+  const yd = os.filter(o=>o.createdAt>=yst && o.createdAt<t0), td = os.filter(o=>o.createdAt>=t0);
+  const conf = os.filter(o=>typeof needsConfirm==='function' && needsConfirm(o)), ship = os.filter(o=>['payee','preparation'].includes(o.status) || (o.status==='en_attente' && o.confirm && o.confirm.state==='ok'));
+  const big = os.filter(o=>o.bigCod && o.status==='en_attente' && !(o.confirm && o.confirm.state==='ok'));
+  const out = S.products.filter(p=>p.active!==false && !isPartner(p) && !isDs(p) && p.stock<=0), low = S.products.filter(p=>p.active!==false && !isPartner(p) && !isDs(p) && p.stock>0 && p.stock<=(p.lowStock||5));
+  const dsLate2 = typeof dsLate==='function' ? os.reduce((n,o)=>n+Object.keys(dsLines(o)).filter(sid=>dsLate(o,sid)).length,0) : 0;
+  const rev = (S.reviews||[]).filter(r=>r.status==='pending').length, deps = os.filter(o=>o.deposit && !o.deposit.paid && o.status!=='livree').length;
+  const unread = SOC.data ? SOC.data.convs.filter(x=>x.unread).length : 0;
+  const card = (ico, n, l, tab, warn) => `<button class="mn-c ${n&&warn?'warn':''}" ${tab?`data-a="mnGo" data-v="${tab}"`:''}><span>${ico}</span><b>${n}</b><small>${l}</small></button>`;
+  return `<div class="panel mn"><h3>☀️ Ce matin</h3><p class="small" style="margin:0 0 10px">Hier : <b>${yd.length} commande${yd.length>1?'s':''} · ${fmt(yd.reduce((t,o)=>t+(o.total||0),0))}</b> · aujourd’hui : ${td.length} commande${td.length>1?'s':''} · ${fmt(td.reduce((t,o)=>t+(o.total||0),0))}</p>
+    <div class="mn-g">${card('📞', conf.length, 'à confirmer', 'orders|toconfirm', 1)}${card('📦', ship.length, 'à préparer ou expédier', 'orders|all', 1)}${big.length?card('⚠️', big.length, 'grosses commandes à appeler', 'orders|toconfirm', 1):''}${card('🚫', out.length, 'en rupture', 'stock', 1)}${card('📉', low.length, 'stock bas', 'stock', 0)}
+    ${dsLate2?card('🏭', dsLate2, 'retards fournisseur', 'ds', 1):''}${deps?card('💰', deps, 'acomptes à recevoir', 'ds', 1):''}${rev?card('⭐', rev, 'avis à modérer', 'reviews', 1):''}${unread?card('💬', unread, 'messages non lus', 'msgr', 1):''}</div></div>`;
+}
+
+/* ===================== Confidentialité ===================== */
+function privacyText(){ const st = S.settings, c = [st.whatsapp?'WhatsApp '+st.whatsapp:'', st.phone?'téléphone '+st.phone:'', st.email?'e-mail '+st.email:''].filter(Boolean).join(', ');
+  return [`## Qui sommes-nous ?`, `${st.shopName}, ${[st.address, st.city||'Bamako'].filter(Boolean).join(', ')}, ${st.country||'Mali'}. Pour toute question sur vos données : ${c||'contactez-nous depuis le site'}.`, '',
+  '## Les données que nous recueillons', '- **Pour votre commande** : nom, numéro de téléphone, adresse de livraison, articles achetés, mode de paiement.', '- **Votre position exacte**, seulement si vous choisissez de l’envoyer : elle sert à la livraison et est effacée 7 jours après.', '- **Vos avis** et photos, si vous en publiez.', '- **Statistiques de visite** et outils de mesure publicitaire (Meta, TikTok, Google), pour savoir quelles publicités fonctionnent. Vous pouvez les bloquer dans les réglages de votre navigateur.', '',
+  '## À quoi elles servent', '- Préparer, livrer et suivre votre commande, vous appeler ou vous écrire à son sujet.', '- Vous envoyer des informations sur votre commande (WhatsApp, notifications) ; jamais de publicité sans votre accord.', '- Tenir notre comptabilité.', '',
+  '## Qui y a accès', '- Notre équipe et nos livreurs, uniquement pour votre commande.', '- Nos prestataires techniques (hébergement, paiement mobile, messagerie), qui ne les utilisent pas pour eux-mêmes.', '- **Nous ne vendons jamais vos données.**', '',
+  '## Combien de temps', '- Les commandes sont gardées pour la comptabilité. La position GPS est effacée 7 jours après la livraison.', '',
+  '## Vos droits', '- Vous pouvez demander à voir, corriger ou **effacer vos données**. Pour les effacer vous-même : ouvrez le suivi de votre commande (lien reçu après l’achat, ou « Mes commandes ») et touchez « Effacer mes données ».', '- Ces droits s’appliquent conformément à la loi malienne sur la protection des données à caractère personnel.', '',
+  '## Sécurité', '- Le site est protégé (connexion chiffrée https, double vérification pour l’équipe, sauvegardes chiffrées).'].join('\n'); }
+function viewPrivacy(){ const st = S.settings, md = String(st.privacyText||'').trim() || privacyText();
+  return `<div class="pdp-wrap"><article class="article"><nav class="crumb"><button data-a="go" data-v="shop">${esc(st.shopName)}</button> › Confidentialité</nav><div class="art-cat" style="margin-top:12px">Vos données</div><h1>Politique de confidentialité</h1><div class="art-body">${mdLite(md)}</div>
+    <div class="art-share"><button class="btn primary sm" data-a="go" data-v="shop">🛍️ Retour à la boutique</button></div>${S.isAdmin?'<p class="muted small" style="margin-top:16px">Texte modèle automatique, basé sur vos réglages (Gestion › Société).</p>':''}</article></div>`; }
+function openPrivacy(){ closeAll(); S.view='privacy'; try{ history.pushState({pv:1}, '', isServer()?'/confidentialite':'?confidentialite=1'); }catch(e){} schedule(); window.scrollTo(0,0); }
+function forgetBox(o){ if(!o || !o.token || !isServer() || !['livree','annulee'].includes(o.status)) return '';
+  return `<details class="small" style="margin-top:12px"><summary style="cursor:pointer" class="muted">🧹 Effacer mes données</summary><p style="margin:6px 0">Votre nom, numéro et adresse seront effacés de toutes vos commandes chez nous. Le suivi de vos commandes ne sera plus possible. <a href="${isServer()?'/confidentialite':'?confidentialite=1'}" data-a="privacy">En savoir plus</a></p><button class="btn ghost sm" data-a="forgetMe">Effacer définitivement mes données</button></details>`; }
 
 /* ===================== Gestion › Messenger et Instagram : vendeur automatique ===================== */
 const SOC = {data:null, at:0, loading:false, err:''};
@@ -2216,7 +2329,8 @@ const phKey = ph => String(ph||'').replace(/\D/g,'').slice(-8);
 function phoneRecord(ph){ const k = phKey(ph); if(k.length<8) return null; const os = S.orders.filter(o=>o.channel!=='caisse' && phKey(o.customer?.phone)===k);
   return {n:os.length, delivered:os.filter(o=>o.status==='livree').length, refused:os.filter(o=>o.refused).length, cancelled:os.filter(o=>o.status==='annulee' && !o.refused).length}; }
 const needsConfirm = o => o.channel!=='caisse' && (o.payment||{}).method==='cod' && o.status==='en_attente' && !(o.confirm && ['ok','cancel'].includes(o.confirm.state));
-function confirmPill(o){ if((o.payment||{}).method!=='cod' || o.channel==='caisse') return ''; const c = o.confirm||{};
+function confirmPill(o){ return (o.bigCod && o.status==='en_attente' && !(o.confirm && o.confirm.state==='ok') ? '<span class="pill bad" title="Grosse commande à la livraison : appelez le client avant d’expédier">⚠️ À appeler</span> ' : '') + confirmPill0(o); }
+function confirmPill0(o){ if((o.payment||{}).method!=='cod' || o.channel==='caisse') return ''; const c = o.confirm||{};
   if(c.state==='ok') return '<span class="pill ok">✅ Confirmée</span>'; if(c.state==='cancel') return '<span class="pill bad">❌ Annulée par le client</span>';
   if(c.state==='call') return '<span class="pill warn">📞 À rappeler</span>'; return o.status==='en_attente' ? '<span class="pill warn">⏳ À confirmer</span>' : ''; }
 function confirmText(o){ const c = o.customer||{}; return `Bonjour ${firstName(c.name)||''} 😊 Merci pour votre commande ${o.number} chez ${S.settings.shopName} : ${(o.items||[]).filter(i=>!i.gift).map(i=>i.qty+' × '+i.name).join(', ')}, total ${fmt(o.total).replace(/[\u202f\u00a0]/g,' ')} à payer à la livraison.${o.slot?' Créneau souhaité : '+slotLabel(o.slot)+'.':''}${o.deposit&&!o.deposit.paid?` Cette commande contient une précommande : un acompte de ${fmt(o.deposit.amount).replace(/[\u202f\u00a0]/g,' ')} est à verser avant que nous la passions au fournisseur (le reste à la livraison).`:''}\n\n👉 Confirmez votre commande en un clic ici : ${guideLink(o)}\n\nSans confirmation, nous vous appellerons avant de l’envoyer. Merci !`; }
@@ -2339,6 +2453,7 @@ function urlTarget(){ let q = null; try{ q = new URLSearchParams(location.search
   { const ma = /^\/conseils\/[^/]*--([A-Za-z0-9_-]+)\/?$/.exec(location.pathname); if(ma) return {kind:'art', id:ma[1]}; if(/^\/conseils\/?$/.test(location.pathname)) return {kind:'blog'};
     if(q && q.get('conseil')) return {kind:'art', id:q.get('conseil')}; if(q && q.get('conseils')) return {kind:'blog'}; }
   if(/^\/a-propos\/?$/.test(location.pathname) || (q && q.get('apropos'))) return {kind:'about'};
+  if(/^\/confidentialite\/?$/.test(location.pathname) || (q && q.get('confidentialite'))) return {kind:'privacy'};
   if(q && q.get('lot')) return {kind:'lot', id:q.get('lot')};
   if(q && q.get('lp')) return {kind:'lp', id:q.get('lp')}; if(q && q.get('p')) return {kind:'p', id:q.get('p')};
   if(mc){ const c = [...new Set(S.products.map(x=>x.category).filter(Boolean))].find(x=>slugify(x)===mc[1]); if(c) return {kind:'cat', id:c}; }
@@ -2553,6 +2668,7 @@ function guideTrack(o){
     ${needsConfirm(o) ? `<div class="gc"><b>Confirmez-vous votre commande ?</b><span class="muted small">${(o.items||[]).filter(i=>!i.gift).map(i=>i.qty+' × '+esc(i.name)).join(', ')} · <b>${fmt(o.total)}</b> à payer à la livraison${o.customer&&o.customer.address?' · 📍 '+esc(o.customer.address):''}</span>
       <div class="fin-actions" style="margin:8px 0 0"><button class="btn primary btn-live" data-a="gConfirm" data-v="ok">✅ Oui, je confirme</button><button class="btn ghost sm" data-a="gConfirm" data-v="cancel">Annuler la commande</button></div></div>`
       : o.confirm && o.confirm.state==='ok' && o.status!=='livree' ? '<p class="small" style="margin:6px 0 0;color:var(--kola)"><b>✅ Commande confirmée, merci !</b></p>' : ''}
+    ${forgetBox(o)}
     <div class="fin-actions" style="margin:12px 0 0"><button class="btn ghost sm" data-a="guideReceipt">🧾 Voir mon reçu</button>${['livree','expediee'].includes(o.status)?'<button class="btn primary sm btn-live" data-a="guideReview">★ Donner mon avis</button>':''}${shopWa()?`<a class="btn wa sm" target="_blank" rel="noopener" href="https://wa.me/${shopWa()}?text=${encodeURIComponent('Bonjour, je vous écris au sujet de ma commande '+(o.number||'')+'.')}">${WA_ICON}Nous écrire</a>`:''}</div></div>`;
 }
 function viewGuide(){
@@ -2635,7 +2751,7 @@ function xpData(p){ const sv = hasVar(p) ? selVariant(p) : null, q = Math.max(1,
 function expressForm(p){ if(!xpOk(p)) return ''; const d = xpData(p), st = S.settings; let m = {}; try{ m = JSON.parse(localStorage.getItem('ffm-xp')||'{}')||{}; }catch(e){}
   return `<div class="xp" id="xp"><div class="xp-h"><b>⚡ Commande express</b><span>💵 Paiement à la livraison</span></div>
     <div class="xp-sum" id="xp-sum">${xpSum(p, d)}</div>
-    <input class="input" id="xp-name" name="name" autocomplete="name" maxlength="80" placeholder="Votre nom" value="${esc(m.name||'')}">
+    <input class="input" id="xp-name" name="name" autocomplete="name" maxlength="80" placeholder="Votre nom" value="${esc(m.name||'')}"><input id="xp-hp" class="hp-f" tabindex="-1" autocomplete="off" aria-hidden="true" name="website" value="">
     <input class="input" id="xp-phone" name="tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="Téléphone / WhatsApp (ex. 76 00 00 00)" value="${esc(m.phone||'')}">
     <input class="input" id="xp-addr" name="address" autocomplete="street-address" maxlength="200" placeholder="Quartier et repère (ex. ACI 2000, près de la pharmacie)" value="${esc(m.addr||'')}">
     ${slotChips(S.xpSlot,'xpSlot')}
@@ -3227,6 +3343,7 @@ function openProduct(id){
 }
 window.addEventListener('popstate', ()=>{ const ut = urlTarget(); let pid = ut.kind==='p' ? ut.id : '', lid = ut.kind==='lp' ? ut.id : ''; if(ut.kind==='cat'){ S.cat = ut.id; }
   if(ut.kind==='about'){ S.view='about'; closeAll(); schedule(); return; }
+  if(ut.kind==='privacy'){ S.view='privacy'; closeAll(); schedule(); return; }
   if(ut.kind==='lot'){ S.view='bundle'; S.bid=ut.id; closeAll(); schedule(); return; }
   if(ut.kind==='blog' || ut.kind==='art'){ S.view = ut.kind==='blog' ? 'blog' : 'article'; if(ut.kind==='art') S.aid = ut.id; closeAll(); schedule(); return; } if(S.view==='blog' || S.view==='article' || S.view==='about') S.view='shop';
   if(lid && S.products.some(x=>x.id===lid)){ S.view='landing'; S.pid=lid; S.pqty=1; }
@@ -3823,11 +3940,11 @@ function drawCheckout(){
       <button aria-pressed="${CO.how!=='wa'}" data-a="coHow" data-v="site"><span style="font-size:22px">🧾</span><span><b>Commander ici</b><span class="muted small">Remplissez vos informations : nous recevons votre commande tout de suite.</span></span></button>
       <button class="waopt" aria-pressed="${CO.how==='wa'}" data-a="coHow" data-v="wa"><span style="color:#25D366">${WA_ICON}</span><span><b>Commander sur WhatsApp</b><span class="muted small">Votre panier part sur WhatsApp, vous en discutez avec ${esc(S.settings.shopName)}.</span></span></button></div>`:''}
     ${CO.how==='wa'?`<div class="panel" style="padding:16px"><h3 style="font-size:20px;margin-bottom:6px">Écrire à ${esc(S.settings.shopName)}</h3><p class="muted small" style="margin:0 0 12px">Votre panier est joint au message : nous confirmons le prix, le paiement et la livraison.</p>
-      <div class="field"><label for="co-name">Votre nom (facultatif)</label><input class="input" id="co-name" value="${esc(CO.name)}" autocomplete="name"></div>
+      <div class="field"><label for="co-name">Votre nom (facultatif)</label><input class="input" id="co-name" value="${esc(CO.name)}" autocomplete="name"><input id="co-hp" class="hp-f" tabindex="-1" autocomplete="off" aria-hidden="true" name="website" value=""></div>
       <button class="btn wa block" data-a="waOrderCo" style="padding:15px;font-size:16px">${WA_ICON}Envoyer mon panier sur WhatsApp</button>
       <p class="muted small" style="margin:10px 0 0">Votre commande sera enregistrée une fois validée avec ${esc(S.settings.shopName)} sur WhatsApp. <a href="#" data-a="coHow" data-v="site" style="color:var(--indigo);font-weight:700">Commander ici</a></p>
       <p class="small" style="margin:8px 0 0">📖 <a href="#" data-a="guideWa" style="color:var(--indigo);font-weight:700">Comment se passe la suite ?</a></p></div>`:`<h3 style="margin-bottom:14px">Vos coordonnées</h3>
-    <div class="field"><label for="co-name">Nom complet</label><input class="input" id="co-name" value="${esc(CO.name)}" autocomplete="name"></div>
+    <div class="field"><label for="co-name">Nom complet</label><input class="input" id="co-name" value="${esc(CO.name)}" autocomplete="name"><input id="co-hp" class="hp-f" tabindex="-1" autocomplete="off" aria-hidden="true" name="website" value=""></div>
     <div class="field"><label for="co-phone">Téléphone</label><input class="input" id="co-phone" value="${esc(CO.phone)}" inputmode="tel" autocomplete="tel" placeholder="+223 …"></div>`}`;
   if(CO.step===2) body = `<h3 style="margin-bottom:14px">Livraison</h3>
     <div class="pay-opts" style="margin-bottom:14px">
@@ -3890,7 +4007,7 @@ const QUARTIERS = {Bamako:['ACI 2000','Badalabougou','Baco Djicoroni','Baco Djic
 function mapsLink(c){ if(!c) return ''; const g = c.geo;
   if(g && isFinite(g.lat) && isFinite(g.lng)) return `https://www.google.com/maps?q=${Number(g.lat).toFixed(6)},${Number(g.lng).toFixed(6)}`;
   const q = [c.address, c.city, WA[c.country||'ML']||''].filter(Boolean).join(', '); return q ? 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q) : ''; }
-function readCO(){ ['name','phone','address','city','note','payref'].forEach(k=>{ const el=$('#co-'+k); if(el) CO[k==='payref'?'payRef':k]=el.value.trim(); }); }
+function readCO(){ ['name','phone','address','city','note','payref'].forEach(k=>{ const el=$('#co-'+k); if(el) CO[k==='payref'?'payRef':k]=el.value.trim(); }); const hp=$('#co-hp'); if(hp) CO.hp = hp.value; }
 function payCheck(){ const err = $('#co-err');
   if(!CO.method){ err.textContent='Choisissez un moyen de paiement ci-dessus 👆'; const g = $('#pay-grid'); if(g){ g.classList.remove('pay-shake'); void g.offsetWidth; g.classList.add('pay-shake'); g.scrollIntoView({behavior:'smooth', block:'center'}); } return false; }
   const man = S.settings.manualPay||{}; if(man[CO.method] && !(CO.payRef||'').trim()){ err.textContent='Indiquez la référence de la transaction reçue par SMS, ou choisissez le paiement à la livraison.'; $('#co-payref')?.focus(); return false; }
@@ -5278,7 +5395,7 @@ function paneTransport(){
   ${Object.keys(CITIES).map(k=>`<datalist id="tr-cities-${k}">${CITIES[k].map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join('')}
   <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" data-a="trAddCar">+ Ajouter une compagnie</button>${CARRIER_SUGG.some(([n])=>!list.some(c=>normCity(c.name)===normCity(n)))?'<button class="btn ghost" data-a="trSugg">📋 Ajouter des compagnies connues (à vérifier)</button>':''}<button class="btn primary" data-a="trSave">Enregistrer</button></div>`;
 }
-const TABS = [['dash','Tableau de bord'],['products','Produits'],['stock','Stock & inventaire'],['bundles','Lots'],['orders','Commandes'],['ds','Dropshipping'],['msgr','Messenger et Instagram'],['promos','Codes promo'],['affiliates','Ambassadeurs'],['reviews','Avis clients'],['blog','Conseils (blog)'],['studio','Studio réseaux'],['audience','Clients & retargeting'],['pros','Clients pro'],['pub','Rentabilité pub'],['alerts','Alertes clients'],['carts','Assistant & paniers'],['company','Société'],['social','Calendrier réseaux'],['transport','Transport'],['payments','Paiements'],['team','Équipe']];
+const TABS = [['dash','Tableau de bord'],['products','Produits'],['stock','Stock & inventaire'],['bundles','Lots'],['orders','Commandes'],['ds','Dropshipping'],['msgr','Messenger et Instagram'],['secu','Sécurité'],['promos','Codes promo'],['affiliates','Ambassadeurs'],['reviews','Avis clients'],['blog','Conseils (blog)'],['studio','Studio réseaux'],['audience','Clients & retargeting'],['pros','Clients pro'],['pub','Rentabilité pub'],['alerts','Alertes clients'],['carts','Assistant & paniers'],['company','Société'],['social','Calendrier réseaux'],['transport','Transport'],['payments','Paiements'],['team','Équipe']];
 /* --- Gestion › Conseils --- */
 function blogIdeas(){
   const city = S.settings.city||'Bamako', live = S.products.filter(p=>p.active!==false), cats = [...new Set(live.map(p=>p.category).filter(Boolean))];
@@ -5365,7 +5482,7 @@ function articleForm(a0){
 }
 function viewAdmin(){
   const pending = S.orders.filter(o=>o.status==='en_attente'||(o.status==='payee'&&!o.stockApplied)).length;
-  const panes = {dash:paneDash, products:paneProducts, stock:paneStock, bundles:paneBundles, orders:paneOrders, ds:paneDs, msgr:paneMsgr, promos:panePromos, affiliates:paneAffiliates, reviews:paneReviews, blog:paneBlog, studio:paneStudio, audience:paneAudience, pub:panePub, pros:panePros, company:paneCompany, social:paneSocial, transport:paneTransport, alerts:()=>window.paneAlerts?window.paneAlerts():'', carts:()=>window.paneCarts?window.paneCarts():'', payments:panePayments, team:paneTeam};
+  const panes = {dash:paneDash, products:paneProducts, stock:paneStock, bundles:paneBundles, orders:paneOrders, ds:paneDs, msgr:paneMsgr, secu:paneSecu, promos:panePromos, affiliates:paneAffiliates, reviews:paneReviews, blog:paneBlog, studio:paneStudio, audience:paneAudience, pub:panePub, pros:panePros, company:paneCompany, social:paneSocial, transport:paneTransport, alerts:()=>window.paneAlerts?window.paneAlerts():'', carts:()=>window.paneCarts?window.paneCarts():'', payments:panePayments, team:paneTeam};
   return `<div class="admin"><nav class="side" aria-label="Gestion">${TABS.filter(([k])=>(!['alerts','carts'].includes(k)||isServer()) && (k!=='pub'||isGerant())).map(([k,l])=>`<button data-a="tab" data-v="${k}" ${S.tab===k?'aria-current="page"':''}>${l}${k==='orders'&&pending?`<span class="pill warn">${pending}</span>`:''}</button>`).join('')}</nav>
     <section>${panes[S.tab]()}</section></div>`;
 }
@@ -5451,7 +5568,7 @@ function affPanel(){
   const rows = ps.map(p=>{ const c = S.affClicks.find(x=>x.id===p.id)||{}; return {p, m:Object.entries(c.days||{}).filter(([k])=>k>=d30).reduce((t,[,n])=>t+n,0), all:c.count||0}; }).sort((a,b)=>b.m-a.m);
   return `<div class="panel tbl-wrap"><h3>🔗 Liens partenaires · 30 derniers jours</h3><p class="muted small" style="margin:-4px 0 10px">${isServer()?`${rows.reduce((t,r)=>t+r.m,0)} clics vers les sites partenaires. Les ventes et commissions se consultent sur votre compte Amazon Partenaires ou AliExpress.`:'Les clics sont comptés sur la version Render.'}</p>
     <table><thead><tr><th>Produit</th><th>Site</th><th style="text-align:right">Clics (30 j)</th><th style="text-align:right">Total</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(r.p.name)}</b></td><td>${esc(partnerName(r.p))}</td><td style="text-align:right">${r.m}</td><td style="text-align:right">${r.all}</td></tr>`).join('')}</tbody></table></div>`; }
-function paneDash(){ return paneDashBase() + lpStatsPanel() + affPanel(); }
+function paneDash(){ return sec2faBanner() + morningPanel() + paneDashBase() + lpStatsPanel() + affPanel(); }
 function paneDashBase(){
   const valid = S.orders.filter(o=>o.status!=='annulee' && o.status!=='en_attente');
   const revenue = valid.reduce((s,o)=>s+o.total,0);
@@ -6268,7 +6385,7 @@ document.addEventListener('click', async e=>{
       if(addr.length<3){ err.textContent = 'Indiquez votre quartier et un repère pour le livreur.'; $('#xp-addr').focus(); break; }
       try{ localStorage.setItem('ffm-xp', JSON.stringify({name, phone, addr})); }catch(e){}
       const d = xpData(p); el.disabled = true; el.textContent = 'Envoi de votre commande…'; err.textContent = '';
-      expressOrder({p, qty:d.q, v:d.sv?d.sv.key:'', unit:d.unit, name, phone, address:addr, slot:S.xpSlot||'', giftPick:d.g?d.g.item.key:''})
+      expressOrder({p, qty:d.q, v:d.sv?d.sv.key:'', unit:d.unit, name, phone, address:addr, slot:S.xpSlot||'', giftPick:d.g?d.g.item.key:'', hp:($('#xp-hp')||{}).value||''})
         .then(o=>{ try{ sessionStorage.setItem('ffm-ordered','1'); }catch(e){} S.pqty = 1; showReceipt(o, true); })
         .catch(e=>{ err.textContent = e.message || 'Envoi impossible, réessayez.'; el.disabled = false; el.textContent = '✅ Je commande, je paie à la livraison'; });
       break; }
@@ -6546,6 +6663,12 @@ document.addEventListener('click', async e=>{
     case 'exportParties': { const tp=el.dataset.v, list=tp==='client'?S.clients:S.suppliers; save(tp==='client'?'clients.csv':'fournisseurs.csv', csv([['Nom','Téléphone','E-mail','Adresse','Produits','Solde dû','Note'], ...list.map(x=>[x.name,x.phone,x.email,x.address,x.products,partyBalance(tp,x.id),x.note])])); break; }
     case 'posClear': S.pos=[]; S.posPromo=null; S.posDisc=null; schedule(); break;
     case 'posHold': posHoldModal(); break;
+    case 'sec2faSetup': case 'sec2faEnable': case 'sec2faCodes': case 'sec2faOff': case 'secCodesHide': case 'secCodesPrint': case 'secRevoke': case 'secRevokeAll': case 'secKick': case 'secReset2fa': case 'secPw': case 'auSearch': case 'bkNow': case 'bkRestore': case 'sfSave': await secAction(a, el, id); break;
+    case 'mnGo': { const [t, f] = el.dataset.v.split('|'); closeAll(); S.view = 'admin'; S.tab = t; if(f) S.orderFilter = f; schedule(); window.scrollTo(0,0); break; }
+    case 'privacy': openPrivacy(); break;
+    case 'forgetMe': { const g0 = S.guideOrder; if(!g0 || !window.orderForget) break; if(!confirm('Effacer définitivement votre nom, numéro et adresse de toutes vos commandes ?')) break;
+      el.disabled = true; try{ const r = await window.orderForget(g0.id, g0.token); try{ localStorage.removeItem('ffm-xp'); }catch(e){} toast(`🧹 Vos données ont été effacées (${r.n} commande${r.n>1?'s':''})`); S.guideOrder = null; schedule(); }
+      catch(e){ toast(e.message||'Effacement impossible.'); el.disabled = false; } break; }
     case 'socRefresh': SOC.at = 0; socLoad(true); break;
     case 'socOpen': socOpen(id); break;
     case 'socSave': case 'socConnect': { const msg = $('#sc-msg'); el.disabled = true;

@@ -54,8 +54,10 @@ function createStore({ pool, connectionString } = {}) {
       async get(id) { if (fcache.has(id)) { const f = fcache.get(id); fcache.delete(id); fcache.set(id, f); return f; }
         const r = (await q('SELECT mime, data FROM ffm_files WHERE id = $1', [id])).rows[0]; if (!r) return null; const f = { mime: r.mime, data: r.data }; fkeep(id, f); return f; },
       async del(id) { const f = fcache.get(id); if (f) { fbytes -= f.data.length; fcache.delete(id); } await q('DELETE FROM ffm_files WHERE id = $1', [id]); },
+      async list(prefix) { return (await q('SELECT id, size, created FROM ffm_files WHERE id LIKE $1 ORDER BY created DESC', [String(prefix).replace(/[%_]/g, '') + '%'])).rows.map(r => ({ id: r.id, size: Number(r.size), created: Number(r.created) })); },
       async usage() { const r = (await q('SELECT COUNT(*)::int AS n, COALESCE(SUM(size),0)::bigint AS b FROM ffm_files')).rows[0]; return { count: r.n, bytes: Number(r.b) }; }
     },
+    cols: () => [...docs.keys()],
     get: (c, i) => clone(docs.get(c)?.get(i) ?? null),
     all: c => [...(docs.get(c) || new Map())].map(([id, d]) => ({ id, ...clone(d) })),
     put(c, i, d) {
@@ -71,6 +73,9 @@ function createStore({ pool, connectionString } = {}) {
       list: () => [...users.values()].sort((a, b) => a.created - b.created).map(u => ({ id: u.id, email: u.email, name: u.name, role: u.role, created: u.created })),
       count: () => users.size,
       add(u) { users.set(u.id, { ...u }); return enqueue(() => q('INSERT INTO ffm_users (id, email, name, role, hash, created) VALUES ($1, $2, $3, $4, $5, $6)', [u.id, u.email, u.name, u.role, u.hash, u.created])); },
+      setHash(id, hash) { const u = users.get(id); if (u) u.hash = hash; return enqueue(() => q('UPDATE ffm_users SET hash = $1 WHERE id = $2', [hash, id])); },
+      raw: () => [...users.values()].map(u => ({ ...u })),
+      restore(list) { users.clear(); for (const u of list) users.set(u.id, { ...u }); return enqueue(async () => { await q('DELETE FROM ffm_users'); for (const u of list) await q('INSERT INTO ffm_users (id, email, name, role, hash, created) VALUES ($1, $2, $3, $4, $5, $6)', [u.id, u.email, u.name, u.role, u.hash, u.created || Date.now()]); }); },
       setRole(id, role) { const u = users.get(id); if (u) u.role = role; return enqueue(() => q('UPDATE ffm_users SET role = $1 WHERE id = $2', [role, id])); },
       remove(id) { users.delete(id); return enqueue(() => q('DELETE FROM ffm_users WHERE id = $1', [id])); }
     },
@@ -82,6 +87,8 @@ function createStore({ pool, connectionString } = {}) {
       return true;
     },
     /* Attend que toutes les écritures en cours soient enregistrées ; indique s'il y a eu un échec */
+    failCount: () => failures,
+    async ping() { await q('SELECT 1'); },
     async flush() { const before = failures; await chain; return failures === before; }
   };
 }

@@ -47,6 +47,8 @@
   window.ffmReload = async () => { clearTimeout(loadT); await load(); return !!load._ok; };
   window.sendReportNow = () => api('POST', '/api/admin/report/send', {});
   window.msgrApi = (m, path, body) => api(m, '/api/admin/social' + path, body);
+  window.secApi = (m, path, body) => api(m, '/api/admin' + path, body);
+  window.orderForget = (id, t) => api('POST', '/api/orders/' + encodeURIComponent(id) + '/forget', { t });
 
   /* ---------- notifications push pour les clients ---------- */
   const PUSH_OK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -133,7 +135,7 @@
 
   /* ---------- démarrage ---------- */
   window.boot = async function () {
-    try { me = (await api('GET', '/api/me')).user; } catch (e) { me = null; } S.isGerant = !!(me && me.role === 'Gérant'); S.myRole = me ? me.role : '';
+    try { me = (await api('GET', '/api/me')).user; } catch (e) { me = null; } S.isGerant = !!(me && me.role === 'Gérant'); S.myRole = me ? me.role : ''; S.my2fa = me ? { on: !!me.twofa, must: !!me.mustSetup2fa, until: me.graceUntil || 0 } : null;
     await pushState();
     try { if (new URLSearchParams(location.search).get('vue') === 'commandes') S.view = 'orders'; } catch (e) {}
     S.isAdmin = !!me; S.myName = me ? me.name : ''; S.uid = me ? me.id : null; S.live = false;
@@ -362,7 +364,7 @@
     try {
       const r = await api('POST', '/api/orders', {
         items: S.cart.map(l => l.b ? { bundle: l.b, qty: l.qty, ...(l.vs ? { vs: l.vs } : {}), ...(l.pick ? { pick: l.pick } : {}) } : (l.v ? { id: l.id, qty: l.qty, v: l.v } : { id: l.id, qty: l.qty })), promoCode: S.appliedPromo ? S.appliedPromo.code : '',
-        customer: { name: CO.name, phone: CO.phone, address: CO.address, city: CO.city, note: CO.note, country: CO.country || 'ML', ...(CO.geo ? { geo: CO.geo } : {}) }, payRef: CO.payRef || '',
+        customer: { name: CO.name, phone: CO.phone, address: CO.address, city: CO.city, note: CO.note, country: CO.country || 'ML', ...(CO.geo ? { geo: CO.geo } : {}) }, payRef: CO.payRef || '', hp: CO.hp || '',
         delivery: CO.delivery, carrier: CO.carrier || '', slot: CO.slot || '', proCode: S.pro ? S.pro.code : '', usePoints: !!CO.usePoints, loyaltyProof: CO.usePoints ? myOrders().slice(0, 20) : [], parrain: typeof parrainCode === 'function' ? parrainCode() : '', lpAb: typeof abMap === 'function' ? abMap() : {}, giftPick: typeof giftPickKey === 'function' ? giftPickKey() : '', method: CO.method, cartId, ref: refCode(), source: srcCode(), campaign: cmpCode(), lpPids: lpSeen().filter(id => S.cart.some(l => l.id === id))
       });
       addMine(r.id, r.token); syncAlerts();
@@ -382,7 +384,7 @@
     const items = o.items || [o.v ? { id: o.p.id, qty: o.qty, v: o.v } : { id: o.p.id, qty: o.qty }];
     const r = await api('POST', '/api/orders', {
       items, promoCode: '', method: 'cod', delivery: 'livraison', carrier: '', slot: o.slot || '', proCode: S.pro ? S.pro.code : '', parrain: typeof parrainCode === 'function' ? parrainCode() : '', lpAb: typeof abMap === 'function' ? abMap() : {}, giftPick: o.giftPick || '',
-      customer: { name: o.name, phone: o.phone, address: o.address, city: S.settings.city || 'Bamako', note: '', country: 'ML' },
+      customer: { name: o.name, phone: o.phone, address: o.address, city: S.settings.city || 'Bamako', note: '', country: 'ML' }, hp: o.hp || '',
       cartId, ref: refCode(), source: srcCode(), campaign: cmpCode(), lpPids: o.p ? [o.p.id] : []
     });
     addMine(r.id, r.token); syncAlerts();
@@ -529,7 +531,10 @@
       if (a === 'logout') { await api('POST', '/api/auth/logout'); try { if (window.caches) await caches.delete('ffm-offline'); } catch (e) {} location.reload(); }
       if (a === 'doLogin') {
         el.disabled = true;
-        try { await api('POST', '/api/auth/login', { email: $('#lg-email').value, password: $('#lg-pw').value }); location.reload(); }
+        try { const r = await api('POST', '/api/auth/login', { email: $('#lg-email').value, password: $('#lg-pw').value, ...($('#lg-code') ? { code: $('#lg-code').value } : {}) });
+          if (r && r.need2fa) { if (!$('#lg-code')) { $('#lg-err').insertAdjacentHTML('beforebegin', `<div class="field"><label for="lg-code">Code de vérification</label><input class="input" id="lg-code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="6 chiffres (ou un code de secours)"><span class="muted small">Ouvrez votre application d’authentification (Google Authenticator…) et saisissez le code affiché pour ${esc(S.settings.shopName)}.</span></div>`); }
+            $('#lg-err').textContent = ''; $('#lg-code').focus(); el.disabled = false; el.textContent = 'Vérifier'; return; }
+          location.reload(); }
         catch (err) { $('#lg-err').textContent = err.message; el.disabled = false; }
       }
       if (a === 'addUser') {
@@ -553,7 +558,7 @@
     const id = e.target.dataset.srvRole; if (!id) return;
     try { await api('PATCH', `/api/admin/users/${encodeURIComponent(id)}`, { role: e.target.value }); toast('Rôle mis à jour'); load(); } catch (err) { toast(err.message); load(); }
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'lg-pw') document.querySelector('[data-srv="doLogin"]')?.click(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'lg-pw' || e.target.id === 'lg-code')) document.querySelector('[data-srv="doLogin"]')?.click(); });
 
   boot();
 })();
