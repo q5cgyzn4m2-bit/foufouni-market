@@ -215,7 +215,9 @@ async function askClaude(system, messages, maxTokens = 500, timeoutMs = 30000) {
     headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({ model: AI_MODEL, max_tokens: maxTokens, system, messages }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { console.warn('Assistant IA :', r.status, j.error && j.error.message); throw httpErr(502, 'L’assistant est momentanément indisponible. Réessayez dans un instant.'); }
+  if (!r.ok) { const why = String((j.error && j.error.message) || '').slice(0, 300); console.warn('Assistant IA :', r.status, why);
+    if (typeof monPush === 'function') monPush('errors', { path: 'IA Anthropic', msg: `${r.status} ${why}` });
+    const e = httpErr(502, 'L’assistant est momentanément indisponible. Réessayez dans un instant.'); e.detail = why; e.apiStatus = r.status; throw e; }
   if (j.stop_reason === 'max_tokens') console.warn('Assistant IA : réponse coupée (max_tokens =', maxTokens, ')');
   return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
 }
@@ -1392,8 +1394,22 @@ RÈGLES STRICTES : n'invente AUCUN chiffre, matière, dimension, puissance, capa
   const m = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/i.exec((stored && stored.image) || '');
   if (m && m[2].length < 5.5e6) content.push({ type: 'image', source: { type: 'base64', media_type: m[1].toLowerCase(), data: m[2] } });
   content.push({ type: 'text', text: (content.length ? 'Voici la photo de l’article et ses informations : ' : 'Informations de l’article : ') + info });
-  const txt = await askClaude(system, [{ role: 'user', content }], 700, 45000);
-  let o; try { o = parseAIJson(txt); } catch (e) { throw httpErr(502, 'Réponse illisible, réessayez.'); }
+  /* avec la photo d'abord ; si l'IA refuse la photo (format, taille), on réessaie avec le texte seul */
+  const why = e => { const d = String(e.detail || ''), st = e.apiStatus;
+    return /credit|balance|billing/i.test(d) ? 'Crédit Anthropic épuisé : rechargez votre compte sur console.anthropic.com (Plans & Billing).'
+      : st === 401 || /api.key|authentication/i.test(d) ? 'Clé ANTHROPIC_API_KEY invalide : vérifiez-la sur Render (sans espace avant ni après).'
+      : st === 403 || /permission/i.test(d) ? 'La clé Anthropic n’a pas l’autorisation d’utiliser ce modèle.'
+      : /model/i.test(d) ? 'Modèle d’IA introuvable : supprimez la variable ANTHROPIC_MODEL sur Render.'
+      : st === 429 || /rate|overloaded/i.test(d) || st === 529 ? 'L’IA est surchargée : réessayez dans une minute.'
+      : e.name === 'TimeoutError' || /abort|timeout/i.test(String(e.message)) ? 'L’IA a mis trop de temps à répondre : réessayez.'
+      : 'L’IA n’a pas pu répondre' + (d ? ' : ' + d : '.'); };
+  let txt = '';
+  try { txt = await askClaude(system, [{ role: 'user', content }], 700, 45000); }
+  catch (e) {
+    if (content.length > 1 && (!e.apiStatus || e.apiStatus === 400 || e.apiStatus === 413)) { try { txt = await askClaude(system, [{ role: 'user', content: [content[content.length - 1]] }], 700, 45000); } catch (e2) { throw httpErr(502, why(e2)); } }
+    else throw httpErr(e.status === 503 ? 503 : 502, e.status === 503 ? e.message : why(e));
+  }
+  let o; try { o = parseAIJson(txt); } catch (e) { throw httpErr(502, 'Réponse de l’IA illisible, réessayez.'); }
   const clean = t => String(t || '').replace(/\s+/g, ' ').trim();
   const out = { description: clean(o.description).slice(0, 500), highlights: (Array.isArray(o.highlights) ? o.highlights : []).map(clean).filter(Boolean).slice(0, 5).join('\n') };
   if (!out.description) throw httpErr(502, 'Aucun texte reçu, réessayez.');

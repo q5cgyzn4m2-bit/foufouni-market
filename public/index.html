@@ -6614,11 +6614,15 @@ document.addEventListener('click', async e=>{
       catch(e){ toast(e.message||'Rédaction impossible.'); } el.disabled = false; el.textContent = t0; break; }
     case 'descAll': { const todo = S.products.filter(p=>p.name && !String(p.description||'').trim()); if(!todo.length || !window.descAI) break;
       if(!confirm(`Rédiger la description${todo.length>1?'s':''} de ${todo.length} article${todo.length>1?'s':''} ?\nL’assistante regarde la photo et les informations de chaque article, sans rien inventer (pas de chiffres ni de garantie absents). Les points forts vides sont aussi complétés.\nCoût : quelques francs par article. Vous pourrez relire et corriger chaque fiche ensuite.`)) break;
-      el.disabled = true; let n = 0, fail = 0;
+      el.disabled = true; let n = 0, fail = 0, streak = 0, lastErr = '';
       for(const p of todo){ el.textContent = `✨ ${n+fail+1} / ${todo.length}…`;
-        try{ const r = await window.descAI(p.id, null, true); if((r.saved||[]).includes('description')){ p.description = r.description; p.descAuto = true; } if((r.saved||[]).includes('highlights')) p.highlights = r.highlights; n++; }
-        catch(e){ fail++; if(e.status===503 || e.status===429){ toast(e.message); break; } } }
-      el.disabled = false; el.textContent = '✨ Les rédiger automatiquement'; toast(`✅ ${n} description${n>1?'s':''} rédigée${n>1?'s':''}${fail?` · ${fail} échec${fail>1?'s':''} (relancez)`:''}`); schedule(); break; }
+        try{ const r = await window.descAI(p.id, null, true); if((r.saved||[]).includes('description')){ p.description = r.description; p.descAuto = true; } if((r.saved||[]).includes('highlights')) p.highlights = r.highlights; n++; streak = 0; }
+        catch(e){ fail++; streak++; lastErr = e.message || 'Erreur inconnue'; if(e.status===503 || e.status===429 || streak>=2) break; } }
+      el.disabled = false; el.textContent = '✨ Les rédiger automatiquement'; schedule();
+      if(lastErr && (streak>=2 || !n)) { $('#overlay').innerHTML = `<div class="scrim" data-a="closeAll"><div class="modal" role="dialog" aria-modal="true" aria-label="Rédaction arrêtée"><div class="m-h"><h2>Rédaction arrêtée</h2><button class="x" data-a="closeAll" aria-label="Fermer">×</button></div>
+        <div class="m-b"><p>${n?`✅ ${n} description${n>1?'s':''} rédigée${n>1?'s':''}, puis l’IA a cessé de répondre.`:'L’IA n’a rédigé aucune description.'}</p><p><b>Raison :</b> ${esc(lastErr)}</p><p class="muted small">Corrigez ce point puis touchez à nouveau « Les rédiger automatiquement » : seuls les articles encore sans description seront traités.</p></div>
+        <div class="m-f"><button class="btn primary" data-a="closeAll">Compris</button></div></div></div>`; }
+      else toast(`✅ ${n} description${n>1?'s':''} rédigée${n>1?'s':''}${fail?` · ${fail} échec${fail>1?'s':''} (relancez)`:''}`); break; }
     case 'seoHomeGen': { const a = autoSeoHome(); $('#co-seoTitle').value = a.title; $('#co-seoDesc').value = a.desc; ['#co-seoTitle','#co-seoDesc'].forEach(x=>$(x).dispatchEvent(new Event('input'))); break; }
     case 'catDrawer': catDrawer(); break;
     case 'catPick': { closeAll(); S.facets={}; S.grades=[]; S.cat = el.dataset.v; S.q=''; S.view='shop'; try{ history.pushState({},'', S.cat==='Tout' ? homePath() : catPathC(S.cat)); }catch(err){} schedule(); setTimeout(()=>$('#catalogue')?.scrollIntoView({behavior:'smooth'}), 120); break; }
