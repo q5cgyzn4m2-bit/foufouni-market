@@ -199,6 +199,8 @@ function publicSettings() {
     carouselOn: s.carouselOn !== false, carouselMode: ['both', 'new', 'sale'].includes(s.carouselMode) ? s.carouselMode : 'both', carouselSpeed: ['lent', 'normal', 'rapide'].includes(s.carouselSpeed) ? s.carouselSpeed : 'normal',
     showTrust: s.showTrust !== false, deliveryPromise: String(s.deliveryPromise || '').slice(0, 40), returnPolicy: String(s.returnPolicy || '').slice(0, 40),
     manualPay: manualPay(), shipCountries: Array.isArray(s.shipCountries) ? s.shipCountries : ['ML'], carriers: cleanCarriers(s.carriers).filter(c => c.active).map(({ phone, ...c }) => c), localCities: String(s.localCities || '').slice(0, 400),
+    deal: dealNow(s), season: { mode: String(s.seasonMode || 'auto').slice(0, 20), title: String(s.seasonTitle || '').slice(0, 80), sub: String(s.seasonSub || '').slice(0, 160), picks: Array.isArray(s.seasonPicks) ? s.seasonPicks.filter(validId).slice(0, 12) : [] },
+    bmDict: String(s.bmDict || '').slice(0, 8000), bmOn: s.bmOn !== false, giftCardsOn: s.giftCardsOn !== false,
     headerSub: s.headerSub || '', legalName: s.legalName || '', legalForm: s.legalForm || '', capital: s.capital || '', rccm: s.rccm || '', nif: s.nif || '', address: s.address || '', country: s.country || '', whatsapp: s.whatsapp || '', phone2: s.phone2 || '', email: s.email || '', hours: s.hours || '', receiptNote: s.receiptNote || '',
     affDays: s.affDays || 30, siteUrl: s.siteUrl || '', aboutText: String(s.aboutText || '').slice(0, 6000),
     assistant: !!env.ANTHROPIC_API_KEY && s.assistantOn !== false, assistantName: s.assistantName || 'Fanta',
@@ -329,6 +331,10 @@ function checkPromo(code, subtotal) {
 /* Prix à l'unité selon la quantité : prix normal, prix de gros, ou offre par quantité (« lots » de la page de vente) — le plus avantageux */
 const cleanPacks = p => (Array.isArray(p && p.packs) ? p.packs : []).map(k => ({ qty: Math.round(Number(k && k.qty) || 0), price: Math.round(Number(k && k.price) || 0), label: String(k && k.label || '').slice(0, 30) }))
   .filter(k => k.qty >= 2 && k.qty <= 50 && k.price > 0 && k.price < (Number(p.price) || 0)).sort((a, b) => a.qty - b.qty).slice(0, 3);
+/* Offre du jour : un article à prix réduit jusqu'à une heure de fin (articles sans variante) */
+const dealNow = (s = settings()) => { const d = s.deal; if (!d || !d.pid || !(Number(d.price) > 0)) return null; const now = Date.now();
+  if ((Number(d.startsAt) && now < Number(d.startsAt)) || !(Number(d.endsAt) > now)) return null; return { pid: String(d.pid), price: Math.round(Number(d.price)), endsAt: Number(d.endsAt), startsAt: Number(d.startsAt) || 0, label: String(d.label || '').slice(0, 60) }; };
+const dealUnit = (id, u) => { const d = dealNow(); return d && d.pid === id ? Math.min(u, d.price) : u; };
 const unitPrice = (p, qty) => { let u = Math.round(Number(p.price) || 0);
   if (p.bulkMin > 1 && p.bulkPrice > 0 && qty >= p.bulkMin) u = Math.min(u, Math.round(p.bulkPrice));
   for (const k of cleanPacks(p)) if (qty >= k.qty) u = Math.min(u, k.price);
@@ -425,7 +431,7 @@ function computeOrder(items, promoCode, delivery, ref, dest, pro) {
       const vr = v && p.variants.find(x => x.key === v);
       if (!vr) throw httpErr(400, `Choisissez la variante de ${p.name}.`);
       { const vp = Math.round(Number(vr.price) > 0 ? Number(vr.price) : Number(p.price) || 0); lines.push({ id, name: p.name + ' — ' + v, price: pro ? Math.min(vp, Math.round(vp * (1 - Math.min(60, Math.max(0, Number(pro.pct) || 0)) / 100))) : vp, qty, variant: v }); }
-    } else lines.push({ id, name: p.name, price: proUnit(pro, p, unitPrice(p, qty)), qty });
+    } else lines.push({ id, name: p.name, price: proUnit(pro, p, dealUnit(id, unitPrice(p, qty))), qty });
     if (isDsS(p)) lines[lines.length - 1].ds = p.ds.mode;
   }
   for (const [key, qty] of bundleQty) {
@@ -1876,6 +1882,17 @@ app.post('/api/orders', h(async (req, res) => {
     if (bal >= lc.min) { pointsUsed = Math.min(bal, room); pointsDiscount = pointsUsed * lc.val; } }
   if (lc.refOn && !pro && b.parrain && ck.length === 8 && isNewCustomer(ck)) { const by = parrainOf(b.parrain); if (by && by !== ck) { refDiscount = Math.min(lc.refBonus, Math.max(0, t.total - t.shipping - pointsDiscount)); referral = { by, code: String(b.parrain).toUpperCase(), bonus: refDiscount }; } }
   if (pointsDiscount || refDiscount) t.total = Math.max(0, t.total - pointsDiscount - refDiscount);
+  /* bon cadeau ou avoir : déduit du montant à payer */
+  let voucher = null;
+  if (String(b.voucher || '').trim()) { const a = avoirByCode(b.voucher); if (!avoirUsable(a)) throw httpErr(400, 'Ce bon cadeau ou cet avoir est invalide, expiré ou déjà utilisé.');
+    const amt = Math.min(avoirBalS(a), t.total); if (amt > 0) { voucher = { code: a.code, amount: amt, avoirId: a.id }; t.total -= amt; } }
+  /* commande d'un client de la diaspora pour un proche au Mali : payée d'avance */
+  let diaspora = null;
+  if (b.diaspora && typeof b.diaspora === 'object' && String(b.diaspora.name || '').trim()) {
+    const d = b.diaspora; diaspora = { name: String(d.name).trim().slice(0, 80), phone: String(d.phone || '').trim().slice(0, 30), country: /^[A-Z]{2}$/.test(String(d.country || '')) ? d.country : '', email: String(d.email || '').trim().slice(0, 120) };
+    if (String(diaspora.phone).replace(/\D/g, '').length < 8) throw httpErr(400, 'Indiquez votre numéro WhatsApp (avec l’indicatif de votre pays).');
+    if (method === 'cod' && t.total > 0) throw httpErr(400, 'Pour une commande destinée à un proche, le paiement se fait en ligne avant la livraison.');
+  }
   if (!['cod', 'terme'].includes(method) && t.total < 100) throw httpErr(400, 'Montant trop faible pour un paiement mobile.');
 
   const gift = giftOf(t.subtotal, b.giftPick);
@@ -1892,9 +1909,12 @@ app.post('/api/orders', h(async (req, res) => {
     customer, delivery, payment: { method, ...(method === 'terme' ? { dueAt: Date.now() + Math.max(7, Math.min(90, Number(pro.termDays) || 30)) * 864e5 } : {}), status: method === 'terme' ? 'à payer sous ' + Math.max(7, Math.min(90, Number(pro.termDays) || 30)) + ' jours' : method === 'cod' ? 'à encaisser' : manual ? 'à vérifier' : 'en attente', ref: manual ? String(b.payRef || '').trim().slice(0, 60) : '', manual: !!manual, to: manual || '' },
     ...(t.deposit && method === 'cod' ? { deposit: { amount: Math.min(t.deposit, t.total), paid: false } } : {}),
     ...(method === 'cod' && t.total >= (Number(settings().bigFrom) || 150000) ? { bigCod: true } : {}),
+    ...(voucher ? { voucher } : {}), ...(diaspora ? { diaspora } : {}),
     status: 'en_attente', channel: 'en ligne', stockApplied: false, createdAt: Date.now(), createdBy: 'web', token: randomToken()
   };
   putDoc('orders', id, order);
+  if (voucher) { const a = getDoc('avoirs', voucher.avoirId); if (a) patchDoc('avoirs', voucher.avoirId, { used: Math.min(Number(a.amount) || 0, (Number(a.used) || 0) + voucher.amount), uses: [...(a.uses || []), { orderId: id, amount: voucher.amount, at: Date.now(), web: true }] }); }
+  if (diaspora) notify({ title: `🌍 Commande diaspora : ${money(order.total)}`, tags: ['earth_africa'], priority: 4, click: BASE_URL, message: `${order.number} · payée par ${diaspora.name} (${diaspora.country || 'étranger'}, ${diaspora.phone})\nPour ${customer.name} ${customer.phone} · ${customer.address}, ${customer.city}` }).catch(() => {});
   sendConversions(id, order, req).catch(e => console.warn('API de conversion :', e.message));
   const cartId = String(b.cartId || '');
   if (/^[a-z0-9]{8,40}$/.test(cartId) && getDoc('carts', cartId)) patchDoc('carts', cartId, { converted: true, orderId: id });
@@ -2009,6 +2029,48 @@ app.post('/api/driver/deliver', h(async (req, res) => {
   pushOrder(id, { ...o, ...upd });
 }));
 
+const stockOf = p => !p ? 0 : (Array.isArray(p.variants) && p.variants.length ? p.variants.reduce((t, v) => t + (Number(v.stock) || 0), 0) : Number(p.stock) || 0);
+function watchCheck(id, before, after) { try { if (!after || after.active === false) return;
+  if (stockOf(before) <= 0 && stockOf(after) > 0) fireWatchers(id, 'stock', after).catch(() => {});
+  if (Number(after.price) < Number(before.price)) fireWatchers(id, 'price', after).catch(() => {}); } catch (e) {} }
+/* Bons cadeaux et avoirs utilisables en ligne */
+const avoirByCode = code => { const c = String(code || '').trim().toUpperCase().replace(/\s/g, ''); return c ? allDocs('avoirs').find(a => a.code === c) || null : null; };
+const avoirBalS = a => Math.max(0, Math.round((Number(a.amount) || 0) - (Number(a.used) || 0)));
+const avoirUsable = a => !!a && avoirBalS(a) > 0 && !(a.expiresAt && a.expiresAt < Date.now());
+function voucherRelease(id, o) { const v = o && o.voucher; if (!v || o.voucherReleased) return; const a = getDoc('avoirs', v.avoirId);
+  if (a) patchDoc('avoirs', v.avoirId, { used: Math.max(0, (Number(a.used) || 0) - v.amount), uses: [...(a.uses || []), { orderId: id, amount: -v.amount, at: Date.now(), note: 'commande annulée' }] });
+  patchDoc('orders', id, { voucherReleased: true }); }
+app.get('/api/voucher', h((req, res) => {
+  if (limited('vch:' + req.ip, 20, 3600e3)) throw httpErr(429, 'Trop d’essais. Réessayez plus tard.');
+  const a = avoirByCode(req.query.code); if (!avoirUsable(a)) throw httpErr(404, 'Code invalide, expiré ou déjà utilisé.');
+  res.json({ code: a.code, balance: avoirBalS(a), kind: a.kind === 'cadeau' ? 'cadeau' : 'avoir', expiresAt: a.expiresAt || 0 });
+}));
+/* Favoris : « prévenez-moi » au retour en stock ou quand le prix baisse */
+app.post('/api/watch', h(async (req, res) => {
+  if (limited('watch:' + req.ip, 30, 3600e3)) throw httpErr(429, 'Trop de demandes.');
+  const b = req.body || {}, pid = String(b.pid || ''), p = validId(pid) && getDoc('products', pid);
+  if (!p || p.active === false) throw httpErr(404, 'Produit introuvable.');
+  const kind = b.kind === 'price' ? 'price' : 'stock', phone = String(b.phone || '').trim().slice(0, 30), endpoint = String(b.push || '').slice(0, 600);
+  if (phone.replace(/\D/g, '').length < 8 && !endpoint) throw httpErr(400, 'Indiquez votre numéro WhatsApp.');
+  const pushId = endpoint ? await WP.subId(endpoint).catch(() => '') : '';
+  const id = 'w' + crypto.createHash('sha1').update(pid + '|' + kind + '|' + (phone.replace(/\D/g, '').slice(-8) || pushId)).digest('hex').slice(0, 20);
+  putDoc('watchers', id, { pid, kind, phone, pushId, refPrice: Math.round(Number(p.price) || 0), at: Date.now(), firedAt: 0, contacted: false });
+  res.json({ ok: true });
+}));
+async function fireWatchers(pid, kind, p) {
+  const list = allDocs('watchers').filter(w => w.pid === pid && w.kind === kind && !w.firedAt && (kind === 'stock' || Number(w.refPrice) > Number(p.price)));
+  if (!list.length) return;
+  const url = BASE_URL + productPath({ ...p, id: pid }), title = kind === 'stock' ? `🔔 De retour en stock : ${p.name}` : `📉 Le prix baisse : ${p.name}`, body = kind === 'stock' ? `Il est de nouveau disponible chez ${settings().shopName}. Commandez avant qu’il ne reparte !` : `Maintenant ${money(p.price)} chez ${settings().shopName}.`;
+  const subs = allDocs('push-subs'); let pushed = 0;
+  for (const w of list) {
+    const sub = w.pushId && subs.find(x => x.id === w.pushId);
+    if (sub) { try { await pushTo([sub], { title, body, url, tag: 'watch-' + pid }); pushed++; } catch (e) {} }
+    patchDoc('watchers', w.id, { firedAt: Date.now(), firedPrice: Math.round(Number(p.price) || 0), pushed: !!sub });
+  }
+  const wa = list.filter(w => w.phone).length;
+  notify({ title: `${kind === 'stock' ? '🔔' : '📉'} ${list.length} client(s) attendaient « ${p.name} »`, tags: ['bell'], priority: 3, click: BASE_URL,
+    message: `${pushed} prévenu(s) par notification.${wa ? ` ${wa} à prévenir sur WhatsApp : Gestion › Alertes clients.` : ''}` }).catch(() => {});
+}
 /* Suivi en direct : position du livreur (envoyée par son téléphone pendant qu'il est en route) et position facultative du client */
 const geoOk = b => { const lat = Number(b?.lat), lng = Number(b?.lng); return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0) ? { lat: +lat.toFixed(6), lng: +lng.toFixed(6), acc: Math.max(0, Math.min(5000, Math.round(Number(b.acc) || 0))) } : null; };
 app.post('/api/driver/pos', h((req, res) => {
@@ -2048,7 +2110,7 @@ app.post('/api/driver/status', h(async (req, res) => {
   else if (act === 'absent') { upd = { absent: [...(o.absent || []), { at: now, by: d.name }].slice(-10), updatedAt: now }; msg = `📵 Client absent : ${o.number}`; }
   else if (act === 'refused') { upd = { status: 'annulee', refused: { at: now, by: d.name }, updatedAt: now, payment: { ...o.payment, status: 'refusée à la livraison' } }; if (o.stockApplied) { applyStock(expandItems(o.items), -1); upd.stockApplied = false; } msg = `🚫 Refusée à la livraison : ${o.number}`; }
   else throw httpErr(400, 'Action inconnue.');
-  patchDoc('orders', id, upd);
+  patchDoc('orders', id, upd); if (act === 'refused') voucherRelease(id, { ...o, ...upd });
   notify({ title: `${msg} (${d.name})`, tags: ['motor_scooter'], priority: act === 'route' ? 2 : 4, message: `${o.customer?.name || ''} · ${o.customer?.phone || ''} · ${money(o.total)}`, click: BASE_URL });
   if (act === 'route') pushOrder(id, { ...o, ...upd });
   res.json({ ok: true });
@@ -2254,12 +2316,13 @@ app.get('/api/admin/state', requireStaff, (req, res) => {
     clients: allDocs('clients'), suppliers: allDocs('suppliers'),
     moves: allDocs('fin-moves').sort((a, b) => b.createdAt - a.createdAt), ledger: allDocs('fin-ledger').sort((a, b) => b.createdAt - a.createdAt),
     finConfig: getDoc('fin-config', 'main') || {},
+    watchers: allDocs('watchers').sort((a, b) => b.at - a.at).slice(0, 500),
     cashSessions: allDocs('cash-sessions').sort((a, b) => b.openedAt - a.openedAt).slice(0, 200), avoirs: allDocs('avoirs').sort((a, b) => b.createdAt - a.createdAt).slice(0, 500),
     notifications: { active: !!NTFY.topic, abandonMinutes: ABANDON_MIN },
     settings: s, users: store.users.list(), providers: providers(), configured: CONFIGURED, me: req.user
   });
 });
-const ADMIN_COLS = new Set(['articles', 'aff-clicks', 'products', 'product-images', 'costs', 'stock-moves', 'lp-stats', 'campaigns', 'contact-flags', 'drivers', 'delivery-photos', 'purchases', 'reviews', 'review-images', 'bundles', 'promos', 'orders', 'settings', 'affiliates', 'aff-payouts', 'aff-lookup', 'clients', 'suppliers', 'fin-moves', 'fin-ledger', 'fin-config', 'social-posts', 'ad-spend', 'pros', 'cash-sessions', 'avoirs']);
+const ADMIN_COLS = new Set(['articles', 'aff-clicks', 'products', 'product-images', 'costs', 'stock-moves', 'lp-stats', 'campaigns', 'contact-flags', 'drivers', 'delivery-photos', 'purchases', 'reviews', 'review-images', 'bundles', 'promos', 'orders', 'settings', 'affiliates', 'aff-payouts', 'aff-lookup', 'clients', 'suppliers', 'fin-moves', 'fin-ledger', 'fin-config', 'social-posts', 'ad-spend', 'pros', 'cash-sessions', 'avoirs', 'watchers']);
 function adminTarget(req) {
   const { col, id } = req.params;
   if (!ADMIN_COLS.has(col) || !validId(id)) throw httpErr(400, 'Requête invalide.');
@@ -2276,6 +2339,7 @@ app.put('/api/admin/:col/:id', requireStaff, h((req, res) => {
   const prevDoc = getDoc(col, id), isNew = !prevDoc;
   putDoc(col, id, body); res.json({ ok: true });
   if (!AUDIT_SKIP.has(col)) audit(req.user, isNew ? 'create' : 'update', { col, id, label: auditLabel(col, body, id), ...(isNew ? {} : { diff: auditDiff(col, prevDoc, body) }) });
+  if (col === 'products' && prevDoc) watchCheck(id, prevDoc, getDoc('products', id));
   if (col === 'orders' && prevDoc && body.status && prevDoc.status !== body.status) pushOrder(id, body);
   if (isNew && col === 'orders' && body.channel === 'caisse') {
     const pay = body.payment || {};
@@ -2295,6 +2359,8 @@ app.patch('/api/admin/:col/:id', requireStaff, h((req, res) => {
   const after = patchDoc(col, id, body); if (!after) throw httpErr(404, 'Introuvable.');
   res.json({ ok: true });
   if (!AUDIT_SKIP.has(col)) audit(req.user, 'update', { col, id, label: auditLabel(col, after, id), diff: auditDiff(col, before, body) });
+  if (col === 'products' && before) watchCheck(id, before, after);
+  if (col === 'orders' && before && body.status === 'annulee' && before.status !== 'annulee') voucherRelease(id, after);
   if (col === 'orders' && body.status && before && before.status !== body.status) pushOrder(id, after);
   if (col === 'orders' && after.social && before) {
     if (body.confirm && body.confirm.state === 'ok' && !(before.confirm && before.confirm.state === 'ok')) socOrderUpdate({ ...after, id }, 'ok').catch(() => {});

@@ -21,11 +21,12 @@
         S.products = s.products; S.bundles = s.bundles || []; S.promos = s.promos; S.affiliates = s.affiliates || []; S.affPayouts = s.affPayouts || []; S.visits = s.visits || []; S.reviews = s.reviews || []; S.campaigns = s.campaigns || []; S.adSpend = s.adSpend || []; S.pros = s.pros || []; S.drivers = s.drivers || []; S.purchases = s.purchases || []; S.affClicks = s.affClicks || []; S.articles = s.articles || []; S.lpStats = s.lpStats || []; S.socialPosts = s.socialPosts || []; S.social = s.social || { meta: { connected: false } }; S.contactFlags = Object.fromEntries((s.contactFlags || []).map(f => [f.id, f])); S.costs = Object.fromEntries((s.costs || []).map(c => [c.id, Number(c.cost) || 0])); S.stockMoves = s.stockMoves || [];
         if (window.dsNormalize) dsNormalize(S.products);
         S.clients = (s.clients||[]).sort((a,b)=>a.name.localeCompare(b.name)); S.suppliers = (s.suppliers||[]).sort((a,b)=>a.name.localeCompare(b.name));
-        S.moves = s.moves || []; S.cashSessions = s.cashSessions || []; S.avoirs = s.avoirs || []; S.ledger = s.ledger || []; S.finConfig = s.finConfig || {}; S.orders = s.orders; S.users = s.users;
+        S.moves = s.moves || []; S.watchers = s.watchers || []; S.cashSessions = s.cashSessions || []; S.avoirs = s.avoirs || []; S.ledger = s.ledger || []; S.finConfig = s.finConfig || {}; S.orders = s.orders; S.users = s.users;
         S.settings = mergeSettings(s.settings); providers = s.providers; configured = s.configured || {}; notif = s.notifications || {};
       } else {
         const s = await api('GET', '/api/public/catalog');
         S.products = s.products; S.bundles = s.bundles || []; S.reviews = s.reviews || []; S.articles = s.articles || []; S.settings = mergeSettings(s.settings); providers = s.providers;
+        if (window.applyDeal) try { applyDeal(S.products); } catch (e) {}
         const got = await Promise.all(myOrders().slice(0, 20).map(m => api('GET', `/api/orders/${encodeURIComponent(m.id)}?t=${encodeURIComponent(m.t)}`).catch(() => null)));
         S.orders = got.filter(Boolean).sort((a, b) => b.createdAt - a.createdAt);
       }
@@ -48,6 +49,8 @@
   window.sendReportNow = () => api('POST', '/api/admin/report/send', {});
   window.msgrApi = (m, path, body) => api(m, '/api/admin/social' + path, body);
   window.secApi = (m, path, body) => api(m, '/api/admin' + path, body);
+  window.watchProduct = (pid, kind, phone) => api('POST', '/api/watch', { pid, kind, phone: phone || '', push: S._pushEndpoint || '' });
+  window.voucherCheck = code => api('GET', '/api/voucher?code=' + encodeURIComponent(code));
   window.orderForget = (id, t) => api('POST', '/api/orders/' + encodeURIComponent(id) + '/forget', { t });
 
   /* ---------- notifications push pour les clients ---------- */
@@ -365,7 +368,7 @@
     try {
       const r = await api('POST', '/api/orders', {
         items: S.cart.map(l => l.b ? { bundle: l.b, qty: l.qty, ...(l.vs ? { vs: l.vs } : {}), ...(l.pick ? { pick: l.pick } : {}) } : (l.v ? { id: l.id, qty: l.qty, v: l.v } : { id: l.id, qty: l.qty })), promoCode: S.appliedPromo ? S.appliedPromo.code : '',
-        customer: { name: CO.name, phone: CO.phone, address: CO.address, city: CO.city, note: CO.note, country: CO.country || 'ML', ...(CO.geo ? { geo: CO.geo } : {}) }, payRef: CO.payRef || '', hp: CO.hp || '',
+        customer: { name: CO.name, phone: CO.phone, address: CO.address, city: CO.city, note: CO.note, country: CO.country || 'ML', ...(CO.geo ? { geo: CO.geo } : {}) }, payRef: CO.payRef || '', hp: CO.hp || '', ...(CO.voucher && CO.voucher.code ? { voucher: CO.voucher.code } : {}), ...(CO.dia ? { diaspora: { name: CO.bname || '', phone: CO.bphone || '', country: CO.bcountry || '', email: CO.bemail || '' } } : {}),
         delivery: CO.delivery, carrier: CO.carrier || '', slot: CO.slot || '', proCode: S.pro ? S.pro.code : '', usePoints: !!CO.usePoints, loyaltyProof: CO.usePoints ? myOrders().slice(0, 20) : [], parrain: typeof parrainCode === 'function' ? parrainCode() : '', lpAb: typeof abMap === 'function' ? abMap() : {}, giftPick: typeof giftPickKey === 'function' ? giftPickKey() : '', method: CO.method, cartId, ref: refCode(), source: srcCode(), campaign: cmpCode(), lpPids: lpSeen().filter(id => S.cart.some(l => l.id === id))
       });
       addMine(r.id, r.token); syncAlerts();
