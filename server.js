@@ -2829,7 +2829,7 @@ function sendPage(req, res) {
   const html = INDEX_HTML.replace(/<head>/i, '<head>\n' + gtmTag(s.gtmId))
     .replace(/<title>[^<]*<\/title>/, `<title>${escH(title)}</title>\n<link rel="canonical" href="${escH(url)}">\n${meta}\n${seoJson(pg)}\n${tiktokPixel(s.tiktokPixel)}\n${metaPixel(s.metaPixel)}`)
     .replace(/<main id="main"([^>]*)>[\s\S]*?<\/main>/, (m0, attrs) => `<main id="main"${attrs}>${ssrMain(pg)}</main>`);
-  res.status(kind === 'notfound' ? 404 : 200).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }).send(html);
+  res.status(kind === 'notfound' ? 404 : 200).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-FFM-App': '1' }).send(html);
 }
 app.get(['/', '/index.html'], sendPage);
 app.get(['/produit/:slug', '/offre/:slug', '/categorie/:slug', '/guide', '/a-propos', '/confidentialite', '/conseils', '/conseils/:slug'], sendPage);

@@ -1,3 +1,4 @@
+/* v2 — ne garde jamais en secours une page qui ne vient pas de la boutique (ex. page « suspended » de l'hébergeur) */
 /* foûfoûni-Market — notifications push + mode hors ligne de la caisse (réseau d'abord, copie de secours si pas de réseau) */
 const OFF = 'ffm-offline';
 const OFF_API = ['/api/me', '/api/admin/state', '/api/public/catalog'];
@@ -8,7 +9,7 @@ self.addEventListener('fetch', e => {
   if (!nav && !asset && !api) return;
   const key = nav ? '/' : u.pathname;
   e.respondWith(fetch(r).then(res => {
-    if (res.ok && (!nav || u.pathname === '/' || u.pathname === '/index.html')) { const cp = res.clone(); caches.open(OFF).then(c => c.put(key, cp)).catch(() => {}); }
+    if (res.ok && (!nav || ((u.pathname === '/' || u.pathname === '/index.html') && res.headers.get('X-FFM-App') === '1'))) { const cp = res.clone(); caches.open(OFF).then(c => c.put(key, cp)).catch(() => {}); }
     return res;
   }).catch(() => caches.open(OFF).then(c => c.match(key)).then(m => m || (nav ? caches.open(OFF).then(c => c.match('/')) : null)).then(m => m || Response.error())));
 });
