@@ -1,14 +1,14 @@
 # Configuration automatique de foûfoûni-Market sur Render (New > Blueprint)
-# Offre gratuite : les données sont enregistrées dans Supabase.
+# Offre Starter (toujours allumée) : les données sont enregistrées dans Supabase.
 services:
   - type: web
     name: foufouni-market
     runtime: node
-    plan: free
+    plan: starter
     region: frankfurt
     buildCommand: npm install
     startCommand: npm start
-    healthCheckPath: /api/me
+    healthCheckPath: /api/health
     envVars:
       - key: SESSION_SECRET
         generateValue: true
