@@ -11,6 +11,7 @@
     "node": ">=18.18"
   },
   "dependencies": {
+    "compression": "^1.8.2",
     "dotenv": "^16.4.5",
     "express": "^4.21.0",
     "pg": "^8.13.0",

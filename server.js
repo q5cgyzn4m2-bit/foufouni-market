@@ -2,6 +2,7 @@
 /* foûfoûni-Market — serveur de la boutique avec paiements réels Wave et Orange Money. */
 require('dotenv').config();
 const express = require('express');
+const compression = require('compression');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const path = require('path');
@@ -598,6 +599,8 @@ setInterval(async () => {
 /* ================= Application ================= */
 const app = express();
 app.set('trust proxy', 1);
+// Compression gzip/brotli des réponses (page, JSON, scripts) : divise la bande passante par 4 à 5
+app.use(compression({ threshold: 1024, filter: (req, res) => !/event-stream/.test(res.getHeader('Content-Type') || '') && compression.filter(req, res) }));
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   if (req.method === 'GET') return next();
