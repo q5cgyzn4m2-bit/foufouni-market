@@ -212,18 +212,50 @@ function publicSettings() {
 /* ================= Assistant IA (Claude) ================= */
 const AI_URL = env.ANTHROPIC_API_URL || 'https://api.anthropic.com/v1/messages';
 const AI_MODEL = env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
+/* Modèles essayés dans l'ordre : si le compte Anthropic refuse un modèle, on passe au suivant et on retient celui qui marche */
+const AI_MODELS = [...new Set([AI_MODEL, 'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-haiku-4-5', 'claude-sonnet-4-5'].filter(Boolean))];
+let aiModelOk = '';
+async function askClaudeOnce(model, system, messages, maxTokens, timeoutMs) {
+  const r = await fetch(AI_URL, { method: 'POST', signal: AbortSignal.timeout(timeoutMs),
+    headers: { 'x-api-key': String(env.ANTHROPIC_API_KEY).trim(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({ model, max_tokens: maxTokens, system, messages }) });
+  const j = await r.json().catch(() => ({}));
+  return { r, j };
+}
 async function askClaude(system, messages, maxTokens = 500, timeoutMs = 30000) {
   if (!env.ANTHROPIC_API_KEY) throw httpErr(503, 'Assistant non configuré.');
-  const r = await fetch(AI_URL, { method: 'POST', signal: AbortSignal.timeout(timeoutMs),
-    headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: AI_MODEL, max_tokens: maxTokens, system, messages }) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const why = String((j.error && j.error.message) || '').slice(0, 300); console.warn('Assistant IA :', r.status, why);
-    if (typeof monPush === 'function') monPush('errors', { path: 'IA Anthropic', msg: `${r.status} ${why}` });
-    const e = httpErr(502, 'L’assistant est momentanément indisponible. Réessayez dans un instant.'); e.detail = why; e.apiStatus = r.status; throw e; }
-  if (j.stop_reason === 'max_tokens') console.warn('Assistant IA : réponse coupée (max_tokens =', maxTokens, ')');
-  return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+  const list = aiModelOk ? [aiModelOk, ...AI_MODELS.filter(m => m !== aiModelOk)] : AI_MODELS;
+  let last = null;
+  for (const model of list) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let r, j;
+      try { ({ r, j } = await askClaudeOnce(model, system, messages, maxTokens, timeoutMs)); }
+      catch (e) { last = { status: 0, why: e.name === 'TimeoutError' ? 'timeout' : String(e.message || e).slice(0, 200), timeout: e.name === 'TimeoutError' }; if (attempt === 0 && !last.timeout) { await new Promise(x => setTimeout(x, 1500)); continue; } break; }
+      if (r.ok) {
+        if (aiModelOk !== model) { aiModelOk = model; if (model !== AI_MODEL) console.warn('Assistant IA : modèle de secours utilisé :', model); }
+        if (j.stop_reason === 'max_tokens') console.warn('Assistant IA : réponse coupée (max_tokens =', maxTokens, ')');
+        return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+      }
+      last = { status: r.status, why: String((j.error && j.error.message) || '').slice(0, 300), type: String((j.error && j.error.type) || '') };
+      if ((r.status === 429 || r.status === 529 || r.status >= 500) && attempt === 0) { await new Promise(x => setTimeout(x, 2000)); continue; }
+      break;
+    }
+    /* on ne change de modèle que si c'est le modèle qui est refusé */
+    if (!(last && (last.status === 404 || (last.status === 400 && /model/i.test(last.why)) || (last.status === 403 && /model/i.test(last.why))))) break;
+  }
+  console.warn('Assistant IA :', last && last.status, last && last.why);
+  if (typeof monPush === 'function') monPush('errors', { path: 'IA Anthropic', msg: `${last && last.status} ${last && last.why}` });
+  const e = httpErr(502, 'L’assistant est momentanément indisponible. Réessayez dans un instant.'); e.detail = last && last.why; e.apiStatus = last && last.status; if (last && last.timeout) e.name = 'TimeoutError'; throw e;
 }
+/* Raison lisible d'une erreur de l'IA, pour le gérant */
+const aiWhy = e => { const d = String(e.detail || ''), st = e.apiStatus;
+  return /credit|balance|billing/i.test(d) ? 'Crédit Anthropic épuisé : rechargez votre compte sur platform.claude.com (Facturation).'
+    : st === 401 || /api.key|authentication/i.test(d) ? 'Clé ANTHROPIC_API_KEY invalide ou supprimée : créez une nouvelle clé sur platform.claude.com (API Keys) et collez-la sur Render › Environment.'
+    : st === 403 || /permission/i.test(d) ? 'La clé Anthropic n’a pas l’autorisation (organisation ou espace de travail différent, ou compte restreint).'
+    : /model/i.test(d) ? 'Aucun modèle d’IA accessible avec ce compte : supprimez la variable ANTHROPIC_MODEL sur Render.'
+    : st === 429 || st === 529 || /rate|overloaded/i.test(d) ? 'L’IA est surchargée ou la limite de débit est atteinte : réessayez dans une minute.'
+    : e.name === 'TimeoutError' || /abort|timeout/i.test(String(e.message) + d) ? 'L’IA a mis trop de temps à répondre : réessayez.'
+    : 'L’IA n’a pas pu répondre' + (d ? ' : ' + d : '.') + (st ? ` (code ${st})` : ''); };
 /* Lecture tolérante du JSON renvoyé par l'assistante : enlève les balises ```json, et échappe les retours à la ligne laissés dans les textes */
 function parseAIJson(txt) {
   let t = String(txt || '').replace(/```(?:json)?/gi, '').trim();
@@ -2440,6 +2472,11 @@ app.get('/api/health', h(async (req, res) => {
   if (limited('health:' + req.ip, 60, 600e3)) throw httpErr(429, 'Trop de requêtes.');
   const t0 = Date.now(); let db = true; try { await store.ping(); } catch (e) { db = false; }
   res.status(db ? 200 : 503).json({ ok: db, db, ms: Date.now() - t0, uptime: Math.round(process.uptime()) });
+}));
+app.get('/api/admin/ai/test', requireStaff, requireManager, h(async (req, res) => {
+  if (!env.ANTHROPIC_API_KEY) return res.json({ ok: false, reason: 'La variable ANTHROPIC_API_KEY est absente sur Render (Environment).' });
+  try { const t = await askClaude('Réponds uniquement OK.', [{ role: 'user', content: 'Test' }], 10, 25000); res.json({ ok: true, model: aiModelOk, answer: t.slice(0, 40) }); }
+  catch (e) { res.json({ ok: false, reason: aiWhy(e), status: e.apiStatus || 0, detail: String(e.detail || '').slice(0, 300) }); }
 }));
 app.get('/api/admin/monitor', requireStaff, requireManager, (req, res) => res.json({ started: MON.started, uptime: Math.round(process.uptime()), mem: Math.round(process.memoryUsage().rss / 1e6), slow: MON.slow, errors: MON.errors, health: BASE_URL + '/api/health', failures: store.failCount ? store.failCount() : 0 }));
 

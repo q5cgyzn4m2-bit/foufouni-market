@@ -50,6 +50,7 @@
   window.msgrApi = (m, path, body) => api(m, '/api/admin/social' + path, body);
   window.secApi = (m, path, body) => api(m, '/api/admin' + path, body);
   window.watchProduct = (pid, kind, phone) => api('POST', '/api/watch', { pid, kind, phone: phone || '', push: S._pushEndpoint || '' });
+  window.aiTest = () => api('GET', '/api/admin/ai/test');
   window.voucherCheck = code => api('GET', '/api/voucher?code=' + encodeURIComponent(code));
   window.orderForget = (id, t) => api('POST', '/api/orders/' + encodeURIComponent(id) + '/forget', { t });
 
