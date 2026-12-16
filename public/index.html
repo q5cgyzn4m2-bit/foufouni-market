@@ -3291,7 +3291,7 @@ try{ S.convOpen = localStorage.getItem('ffm-conv-open')==='1'; }catch(e){}
 const ADS_MGR = {facebook:'https://adsmanager.facebook.com/adsmanager/manage/campaigns', instagram:'https://adsmanager.facebook.com/adsmanager/manage/campaigns', tiktok:'https://ads.tiktok.com/'};
 function catalogPanel(){
   const base = isServer() ? location.origin : shopUrl().replace(/\/$/,''), all = S.products.filter(p=>p.active!==false && p.name && !isPartner(p));
-  const ok = all.filter(p=>p.price>0 && /^data:image\//.test(p.image||'')), noImg = all.filter(p=>!/^data:image\//.test(p.image||''));
+  const hasImg = p=>/^(data:image\/|\/img\/p\/)/.test(p.image||''), ok = all.filter(p=>p.price>0 && hasImg(p)), noImg = all.filter(p=>!hasImg(p));
   return `<details class="panel" id="cat-panel" ${S.catOpen?'open':''}><summary style="cursor:pointer;font-weight:800">🛍️ Catalogue pour les publicités Facebook, Instagram et TikTok · ${ok.length} produit${ok.length>1?'s':''}</summary>
     <p class="muted small" style="margin:10px 0">Ces adresses donnent la liste de vos produits (nom, prix, photo, stock, lien), <b>mise à jour automatiquement</b>. Collez-les <b>une seule fois</b> : Facebook et TikTok reliront le catalogue chaque jour et montreront à chaque personne les produits qu’elle a regardés sur votre site.</p>
     ${[['Facebook / Instagram (Meta Commerce Manager)','facebook'],['TikTok (Catalogue TikTok Ads)','tiktok'],['Pinterest (Catalogues)','pinterest']].map(([l,k])=>`<div class="field"><label>${l}</label><div class="row" style="gap:8px"><input class="input" id="cat-${k}" value="${esc(base)}/catalogue/${k}.csv" readonly style="flex:1"><button class="btn ghost sm" data-a="catCopy" data-v="${k}" style="flex:0">Copier</button></div></div>`).join('')}

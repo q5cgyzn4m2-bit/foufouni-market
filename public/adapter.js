@@ -8,6 +8,17 @@
     return j;
   };
   let me = null, providers = [], configured = {}, notif = {}, pollT = null, loadT = null;
+  /* Actualisation économe : le serveur répond « rien de nouveau » (304, sans données) si rien n'a changé */
+  const etags = {};
+  const apiPoll = async url => {
+    const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: etags[url] ? { 'If-None-Match': etags[url] } : {} });
+    if (r.status === 304) return null;
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error || 'Le serveur ne répond pas.'); e.status = r.status; throw e; }
+    const et = r.headers.get('ETag'); if (et) etags[url] = et; else delete etags[url];
+    return j;
+  };
+  window.ffmForceReload = () => { for (const k in etags) delete etags[k]; };
   S.users = [];
 
   const KEY = 'ffm-my-orders';
@@ -17,16 +28,17 @@
   async function load() {
     try {
       if (me) {
-        const s = await api('GET', '/api/admin/state');
+        const s = await apiPoll('/api/admin/state'); if (!s) return;
         S.products = s.products; S.bundles = s.bundles || []; S.promos = s.promos; S.affiliates = s.affiliates || []; S.affPayouts = s.affPayouts || []; S.visits = s.visits || []; S.reviews = s.reviews || []; S.campaigns = s.campaigns || []; S.adSpend = s.adSpend || []; S.pros = s.pros || []; S.drivers = s.drivers || []; S.purchases = s.purchases || []; S.affClicks = s.affClicks || []; S.articles = s.articles || []; S.lpStats = s.lpStats || []; S.socialPosts = s.socialPosts || []; S.social = s.social || { meta: { connected: false } }; S.contactFlags = Object.fromEntries((s.contactFlags || []).map(f => [f.id, f])); S.costs = Object.fromEntries((s.costs || []).map(c => [c.id, Number(c.cost) || 0])); S.stockMoves = s.stockMoves || [];
         if (window.dsNormalize) dsNormalize(S.products);
         S.clients = (s.clients||[]).sort((a,b)=>a.name.localeCompare(b.name)); S.suppliers = (s.suppliers||[]).sort((a,b)=>a.name.localeCompare(b.name));
         S.moves = s.moves || []; S.watchers = s.watchers || []; S.cashSessions = s.cashSessions || []; S.avoirs = s.avoirs || []; S.ledger = s.ledger || []; S.finConfig = s.finConfig || {}; S.orders = s.orders; S.users = s.users;
         S.settings = mergeSettings(s.settings); providers = s.providers; configured = s.configured || {}; notif = s.notifications || {};
       } else {
-        const s = await api('GET', '/api/public/catalog');
-        S.products = s.products; S.bundles = s.bundles || []; S.reviews = s.reviews || []; S.articles = s.articles || []; S.settings = mergeSettings(s.settings); providers = s.providers;
-        if (window.applyDeal) try { applyDeal(S.products); } catch (e) {}
+        const s = await apiPoll('/api/public/catalog');
+        if (s) { S.products = s.products; S.bundles = s.bundles || []; S.reviews = s.reviews || []; S.articles = s.articles || []; S.settings = mergeSettings(s.settings); providers = s.providers;
+          if (window.applyDeal) try { applyDeal(S.products); } catch (e) {} }
+        else if (!myOrders().length) return;
         const got = await Promise.all(myOrders().slice(0, 20).map(m => api('GET', `/api/orders/${encodeURIComponent(m.id)}?t=${encodeURIComponent(m.t)}`).catch(() => null)));
         S.orders = got.filter(Boolean).sort((a, b) => b.createdAt - a.createdAt);
       }
@@ -145,7 +157,7 @@
     S.isAdmin = !!me; S.myName = me ? me.name : ''; S.uid = me ? me.id : null; S.live = false;
     try { S.cart = JSON.parse(localStorage.getItem('ffm-cart') || '[]'); } catch (e) {}
     await load(); S.ready = true; schedule();
-    clearInterval(pollT); pollT = setInterval(load, me ? 15000 : 60000);
+    clearInterval(pollT); pollT = setInterval(() => { if (!document.hidden) load(); }, me ? 30000 : 120000);
     handleReturn();
     if (window.__ffmNewRef && !me) api('POST', '/api/aff/click', { code: window.__ffmNewRef }).catch(() => {});
     if (window.__ffmNewSrc && !me) api('POST', '/api/visit', { src: window.__ffmNewSrc }).catch(() => {});

@@ -2332,10 +2332,19 @@ app.get('/api/admin/audit', requireStaff, requireManager, h((req, res) => {
 
 
 /* --- Gestion (équipe connectée) --- */
+/* Bande passante : la photo (base64, jusqu'à 190 Ko) n'est plus renvoyée à chaque actualisation de la gestion ;
+   on envoie son adresse /img/p/…, et le serveur garde la photo d'origine si on renvoie cette adresse en enregistrant. */
+const adminProduct = p => /^data:image\//.test(p.image || '') ? { ...p, image: `/img/p/${encodeURIComponent(p.id)}?v=${imgV(p.id, p.image)}&w=800` } : p;
+function keepImageRef(col, id, body) {
+  if (col !== 'products' || typeof body.image !== 'string') return;
+  const m = /^(?:https?:\/\/[^/]+)?\/img\/p\/([^?#]+)/.exec(body.image); if (!m) return;
+  const src = getDoc('products', decodeURIComponent(m[1])) || getDoc('products', id);
+  if (src && /^data:image\//.test(src.image || '')) body.image = src.image; else delete body.image;
+}
 app.get('/api/admin/state', requireStaff, (req, res) => {
   const s = settings();
   res.json({
-    products: allDocs('products').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)),
+    products: allDocs('products').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map(adminProduct),
     affiliates: allDocs('affiliates').sort((a, b) => a.name.localeCompare(b.name)), affPayouts: allDocs('aff-payouts').sort((a, b) => b.createdAt - a.createdAt),
     costs: ['Gérant', 'Gestionnaire de stock'].includes(req.user.role) ? allDocs('costs') : [], stockMoves: allDocs('stock-moves').sort((a, b) => b.createdAt - a.createdAt).slice(0, 1000),
     ai: !!env.ANTHROPIC_API_KEY, socialPosts: allDocs('social-posts').sort((a, b) => (a.at || 0) - (b.at || 0)), social: socialStatus(),
@@ -2372,6 +2381,7 @@ app.put('/api/admin/:col/:id', requireStaff, h((req, res) => {
   if (col === 'drivers') { const prev = getDoc('drivers', id); body.token = (prev && prev.token) || body.token || randomToken(); }
   if (col === 'affiliates') { const prev = getDoc('affiliates', id); body.token = (prev && prev.token) || body.token || randomToken(); body.code = String(body.code || '').toUpperCase(); }
   const prevDoc = getDoc(col, id), isNew = !prevDoc;
+  keepImageRef(col, id, body);
   putDoc(col, id, body); res.json({ ok: true });
   if (!AUDIT_SKIP.has(col)) audit(req.user, isNew ? 'create' : 'update', { col, id, label: auditLabel(col, body, id), ...(isNew ? {} : { diff: auditDiff(col, prevDoc, body) }) });
   if (col === 'products' && prevDoc) watchCheck(id, prevDoc, getDoc('products', id));
@@ -2391,6 +2401,7 @@ app.patch('/api/admin/:col/:id', requireStaff, h((req, res) => {
   const { col, id } = adminTarget(req); const body = { ...req.body }; delete body.token; delete body.createdBy;
   if (col === 'orders' && body.payment) body.payment = { ...(getDoc('orders', id)?.payment || {}), ...body.payment };
   const before = getDoc(col, id);
+  keepImageRef(col, id, body);
   const after = patchDoc(col, id, body); if (!after) throw httpErr(404, 'Introuvable.');
   res.json({ ok: true });
   if (!AUDIT_SKIP.has(col)) audit(req.user, 'update', { col, id, label: auditLabel(col, after, id), diff: auditDiff(col, before, body) });
