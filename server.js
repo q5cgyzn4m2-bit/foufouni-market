@@ -1445,9 +1445,9 @@ RÈGLES STRICTES : n'invente AUCUN chiffre, matière, dimension, puissance, capa
       : e.name === 'TimeoutError' || /abort|timeout/i.test(String(e.message)) ? 'L’IA a mis trop de temps à répondre : réessayez.'
       : 'L’IA n’a pas pu répondre' + (d ? ' : ' + d : '.'); };
   let txt = '';
-  try { txt = await askClaude(system, [{ role: 'user', content }], 700, 45000); }
+  try { txt = await askClaude(system, [{ role: 'user', content }], 1500, 60000); }
   catch (e) {
-    if (content.length > 1 && (!e.apiStatus || e.apiStatus === 400 || e.apiStatus === 413)) { try { txt = await askClaude(system, [{ role: 'user', content: [content[content.length - 1]] }], 700, 45000); } catch (e2) { throw httpErr(502, why(e2)); } }
+    if (content.length > 1 && (!e.apiStatus || e.apiStatus === 400 || e.apiStatus === 413)) { try { txt = await askClaude(system, [{ role: 'user', content: [content[content.length - 1]] }], 1500, 60000); } catch (e2) { throw httpErr(502, why(e2)); } }
     else throw httpErr(e.status === 503 ? 503 : 502, e.status === 503 ? e.message : why(e));
   }
   let o; try { o = parseAIJson(txt); } catch (e) { throw httpErr(502, 'Réponse de l’IA illisible, réessayez.'); }
