@@ -2605,6 +2605,8 @@ app.delete('/api/admin/users/:id', requireStaff, requireManager, h((req, res) =>
 const fs = require('fs');
 let INDEX_HTML = '';
 try { INDEX_HTML = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8'); } catch (e) { console.error('public/index.html introuvable : envoyez le dossier public sur GitHub.'); }
+/* Adresse du script versionnée : chaque mise à jour du site force le téléchargement du nouveau adapter.js */
+try { const av = crypto.createHash('sha1').update(fs.readFileSync(path.join(__dirname, 'public', 'adapter.js'))).digest('hex').slice(0, 10); INDEX_HTML = INDEX_HTML.replace('<script src="/adapter.js"', `<script src="/adapter.js?v=${av}"`); } catch (e) {}
 const escH = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plain = n => new Intl.NumberFormat('fr-FR').format(Math.round(n || 0)).replace(/[\u202f\u00a0]/g, ' ');
 const productImage = (id, p) => (p && /^data:image\//.test(p.image || '')) ? `${BASE_URL}/img/p/${encodeURIComponent(id)}` : `${BASE_URL}/og-image.jpg`;
@@ -2956,7 +2958,8 @@ app.get('/catalogue.csv', (req, res) => {
   res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-cache' }).send(rows.map(r => r.map(q).join(',')).join('\n'));
 });
 
-app.use(express.static(path.join(__dirname, 'public'), { index: false, maxAge: '1h' }));
+/* Scripts du site (adapter.js, sw.js) : toujours revérifiés (réponse 304 sans données s'ils n'ont pas changé), pour qu'une mise à jour arrive tout de suite */
+app.use(express.static(path.join(__dirname, 'public'), { index: false, maxAge: '1h', setHeaders: (res, file) => { if (/\.(js|webmanifest)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); } }));
 app.use((req, res) => res.status(404).json({ error: 'Introuvable.' }));
 
 /* Chiffre les clés secrètes encore enregistrées en clair (une seule fois) */
