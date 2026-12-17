@@ -2088,6 +2088,28 @@ function trendMake(t){ const rate = 606, kg = Number(t.weight)||0.3;
   setTimeout(()=>{ const c = $('#pf-cost'); if(c && !c.value && t.usPrice) c.placeholder = `Repère : ≈ ${plainFmt(Math.round(t.usPrice*rate + kg*10000))} FCFA rendu Bamako (achat USA)`;
     toast('Fiche préparée en précommande : ajoutez photos et prix, puis enregistrez'); }, 120); }
 
+/* ===================== Dates de péremption (lots) =====================
+   Chaque réception peut porter une date de péremption. On suppose que la boutique vend d'abord ce qui périme le plus tôt :
+   le stock actuel est donc fait des lots qui périment le plus tard. Pas de saisie à la vente. */
+const todayIso = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+const daysTo = iso => Math.round((Date.parse(iso+'T00:00:00') - Date.parse(todayIso()+'T00:00:00'))/864e5);
+function lotsLive(p){ const lots = (Array.isArray(p.lots)?p.lots:[]).filter(l=>l && l.exp && Number(l.qty)>0); if(!lots.length || hasVar(p)) return {lots:[], untracked:Math.max(0,Number(p.stock)||0)};
+  let left = Math.max(0, Number(p.stock)||0); const out = [];
+  [...lots].sort((a,b)=>b.exp.localeCompare(a.exp)).forEach(l=>{ const q = Math.min(Number(l.qty)||0, left); left -= q; if(q>0) out.push({...l, live:q, days:daysTo(l.exp)}); });
+  return {lots:out.sort((a,b)=>a.exp.localeCompare(b.exp)), untracked:left}; }
+const lotsPrune = p => { const keep = new Set(lotsLive(p).lots.map(l=>l.id)); return (p.lots||[]).filter(l=>keep.has(l.id)).map(l=>({...l, qty:(lotsLive(p).lots.find(x=>x.id===l.id)||{}).live||l.qty})); };
+const PEREMP_DAYS = () => Number(S.settings.perempDays)||30;
+function perempList(){ const out = []; S.products.forEach(p=>{ if(isPartner(p)||isDs(p)) return; lotsLive(p).lots.forEach(l=>{ if(l.days<=PEREMP_DAYS()) out.push({p, l}); }); }); return out.sort((a,b)=>a.l.exp.localeCompare(b.l.exp)); }
+const perempBadge = d => d<0 ? `<span class="pill bad">périmé depuis ${-d} j</span>` : d===0 ? '<span class="pill bad">périme aujourd’hui</span>' : d<=7 ? `<span class="pill bad">${d} j</span>` : d<=15 ? `<span class="pill warn">${d} j</span>` : `<span class="pill">${d} j</span>`;
+function perempPanel(){ const l = perempList(); const tracked = S.products.some(p=>(p.lots||[]).length);
+  if(!l.length) return tracked ? `<div class="panel" style="padding:14px"><h3 style="font-size:19px;margin:0">⏳ Dates de péremption</h3><p class="muted small" style="margin:6px 0 0">Aucun lot ne périme dans les ${PEREMP_DAYS()} prochains jours.</p></div>` : '';
+  const expired = l.filter(x=>x.l.days<0), val = l.reduce((t,x)=>t+x.l.live*costOf(x.p.id),0), valExp = expired.reduce((t,x)=>t+x.l.live*costOf(x.p.id),0);
+  return `<div class="panel" style="padding:14px;border:1px solid ${expired.length?'rgba(220,80,60,.6)':'rgba(233,201,135,.5)'}"><h3 style="font-size:19px;margin:0 0 4px">⏳ Dates de péremption</h3>
+    <p class="small" style="margin:0 0 10px">${expired.length?`<b style="color:var(--danger)">${expired.length} lot${expired.length>1?'s':''} périmé${expired.length>1?'s':''}</b>${valExp?` (${fmt(valExp)} au prix d’achat)`:''} à retirer de la vente. `:''}${l.length-expired.length?`${l.length-expired.length} lot${l.length-expired.length>1?'s':''} à écouler dans les ${PEREMP_DAYS()} jours${val-valExp?` (${fmt(val-valExp)} au prix d’achat)`:''} : pensez à une promo ou à l’offre du jour.`:''}</p>
+    <div class="tbl-wrap"><table><thead><tr><th>Produit</th><th>Péremption</th><th style="text-align:right">Qté</th><th></th></tr></thead><tbody>${l.map(({p,l:x})=>`<tr><td>${esc(p.name)}</td><td style="white-space:nowrap">${new Date(x.exp+'T00:00:00').toLocaleDateString('fr-FR')} ${perempBadge(x.days)}</td><td style="text-align:right">${x.live}</td>
+      <td style="white-space:nowrap">${x.days<0?`<button class="btn danger sm" data-a="perempOut" data-id="${p.id}" data-v="${x.id}">Retirer ${x.live}</button>`:`<button class="btn ghost sm" data-a="perempDeal" data-id="${p.id}">⚡ Offre du jour</button>`}</td></tr>`).join('')}</tbody></table></div></div>`; }
+function lotsLine(p){ const L = lotsLive(p); if(!L.lots.length) return ''; return `<div class="small muted" style="margin-top:2px">${L.lots.map(l=>`${l.live} × ${new Date(l.exp+'T00:00:00').toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'})}${l.days<=PEREMP_DAYS()?' '+perempBadge(l.days):''}`).join(' · ')}${L.untracked?` · ${L.untracked} sans date`:''}</div>`; }
+
 /* ===================== Gestion › Sécurité : mon compte, équipe, journal, sauvegardes, surveillance ===================== */
 const SEC = {d:null, at:0, audit:null, bk:null, mon:null, setup:null, codes:null, busy:false};
 async function secLoad(force){ if(!window.secApi || SEC.busy || (!force && Date.now()-SEC.at < 15000)) return; SEC.busy = true;
@@ -5022,10 +5044,11 @@ function paneStock(){
   const diffs = invDiffs(), diffVal = diffs.reduce((t,x)=>t+x.d*costOf(x.p.id),0);
   return `<div class="toolbar"><h2 style="font-size:24px;flex:1">Stock et inventaire</h2>${dl?'<button class="btn ghost" data-a="exportStock">Exporter</button>':''}<button class="btn primary" data-a="invValidate" ${diffs.length?'':'disabled'}>Valider l’inventaire${diffs.length?` (${diffs.length})`:''}</button></div>
   <div class="kpis"><div class="kpi"><span>Valeur du stock (prix d’achat)</span><b>${fmt(valCost)}</b></div><div class="kpi"><span>Valeur au prix de vente</span><b>${fmt(valSale)}</b></div>
-    <div class="kpi"><span>Ruptures</span><b style="color:${S.products.some(p=>p.stock<=0)?'var(--danger)':'inherit'}">${S.products.filter(p=>p.stock<=0).length}</b></div><div class="kpi"><span>Écarts saisis</span><b style="color:${diffVal<0?'var(--danger)':'inherit'}">${diffs.length}${diffs.length?` · ${diffVal<0?'−':'+'}${fmt(Math.abs(diffVal))}`:''}</b></div></div>
+    <div class="kpi"><span>Ruptures</span><b style="color:${S.products.some(p=>p.stock<=0)?'var(--danger)':'inherit'}">${S.products.filter(p=>p.stock<=0).length}</b></div>${perempList().length?`<div class="kpi"><span>Lots à surveiller (péremption)</span><b style="color:${perempList().some(x=>x.l.days<0)?'var(--danger)':'#E9C987'}">${perempList().length}</b></div>`:''}<div class="kpi"><span>Écarts saisis</span><b style="color:${diffVal<0?'var(--danger)':'inherit'}">${diffs.length}${diffs.length?` · ${diffVal<0?'−':'+'}${fmt(Math.abs(diffVal))}`:''}</b></div></div>
   <div class="toolbar"><label class="sr" for="aq">Rechercher</label><input class="input" id="aq" data-in="aq" value="${esc(S.aq)}" placeholder="Nom ou SKU…">
     <label class="sr" for="st-cat">Catégorie</label><select class="input" id="st-cat" data-stk="cat" style="max-width:190px"><option value="">Toutes les catégories</option>${cats.map(c=>`<option ${c===S.stCat?'selected':''}>${esc(c)}</option>`).join('')}</select>
     <div class="cats" style="margin:0">${[['all','Tous'],['low','Stock bas'],['out','Ruptures'],['diff','Écarts']].map(([k,l])=>`<button aria-pressed="${S.stFilter===k}" data-a="stFilter" data-v="${k}">${l}</button>`).join('')}</div></div>
+  ${perempPanel()}
   <div class="panel" style="padding:14px"><h3 style="font-size:19px;margin-bottom:6px">📦 Réception par scan</h3><p class="muted small" style="margin:0 0 8px">Scannez chaque article reçu (douchette ou caméra) : la quantité s’ajoute ici. Un code inconnu ouvre la création de l’article. Validez pour mettre le stock à jour.</p>
     <div class="term-row" style="margin-top:0"><input class="input" id="recv-scan" inputmode="numeric" autocomplete="off" placeholder="Scannez un article reçu"><button class="btn ghost" data-a="recvCam">📷 Caméra</button></div>
     ${Object.keys(S.recv).length?`<div class="tbl-wrap" style="margin-top:10px"><table><tbody>${Object.entries(S.recv).map(([k,q])=>{ const [id,vk]=k.split('|'); const p=S.products.find(x=>x.id===id); return p?`<tr><td><b>${esc(p.name)}</b>${vk?` <span class="muted small">${esc(vk)}</span>`:''}</td><td style="width:110px"><div class="qty"><button data-a="recvQty" data-id="${esc(k)}" data-d="-1" aria-label="Moins">−</button><span>${q}</span><button data-a="recvQty" data-id="${esc(k)}" data-d="1" aria-label="Plus">+</button></div></td></tr>`:''; }).join('')}</tbody></table></div>
@@ -5036,7 +5059,7 @@ function paneStock(){
     + p.variants.map((v,vi)=>{ const k=p.id+'|'+v.key, c=hasInv(k)?Number(S.inv[k]):null, d=c===null?null:c-(v.stock||0); return `<tr><td style="padding-left:28px" class="small">↳ ${(v.vals||[]).map(x=>swatch(x)+' '+esc(x)).join(' / ')}</td><td></td><td style="text-align:right" class="small">${v.stock||0}</td>
       <td><input class="input" id="inv-${p.id}-${vi}" data-inv="${esc(k)}" inputmode="numeric" value="${c===null?'':c}" placeholder="${v.stock||0}" style="padding:6px 8px" aria-label="Stock compté pour ${esc(p.name)} ${esc(v.key)}"></td>
       <td style="text-align:right">${d===null?'':d===0?'<span class="pill ok">OK</span>':`<b class="${d>0?'amt-in':'amt-out'}">${d>0?'+':''}${d}</b>`}</td><td></td><td></td></tr>`; }).join('')
-  : (()=>{ const c=hasInv(p.id)?Number(S.inv[p.id]):null, d = c===null?null:c-p.stock; return `<tr><td><b>${esc(p.name)}</b><div class="muted small">${esc(p.sku||'')} · ${esc(p.category||'')}</div></td>
+  : (()=>{ const c=hasInv(p.id)?Number(S.inv[p.id]):null, d = c===null?null:c-p.stock; return `<tr><td><b>${esc(p.name)}</b><div class="muted small">${esc(p.sku||'')} · ${esc(p.category||'')}</div>${lotsLine(p)}</td>
     <td style="text-align:right">${costOf(p.id)?fmt(costOf(p.id)):'<span class="muted">—</span>'}</td><td style="text-align:right"><span class="pill ${p.stock<=0?'bad':p.stock<=(p.lowStock||5)?'warn':'ok'}">${stockTxt(p)}</span></td>
     <td><input class="input" id="inv-${p.id}" data-inv="${p.id}" inputmode="numeric" value="${c===null?'':c}" placeholder="${p.stock}" style="padding:6px 8px" aria-label="Stock compté pour ${esc(p.name)}"></td>
     <td style="text-align:right">${d===null?'':d===0?'<span class="pill ok">OK</span>':`<b class="${d>0?'amt-in':'amt-out'}">${d>0?'+':''}${d}</b>`}</td>
@@ -5067,6 +5090,7 @@ function stockAdjust(id){
     <div class="cats" role="group" aria-label="Type">${[['entree','+ Réception / entrée'],['sortie','− Perte / casse'],['correction','= Corriger à']].map(([k,l],i)=>`<button aria-pressed="${i===0}" data-adj="${k}">${l}</button>`).join('')}</div>
     <div class="row"><div class="field"><label for="ad-q" id="ad-ql">Quantité reçue</label><input class="input" id="ad-q" inputmode="numeric"></div>
     <div class="field" id="ad-cw"><label for="ad-c">Nouveau prix d’achat unitaire (facultatif)</label><input class="input" id="ad-c" inputmode="numeric" placeholder="${costOf(p.id)||''}"></div></div>
+    ${hasVar(p)?'':`<div class="field" id="ad-ew"><label for="ad-e">Date de péremption de ce lot (facultatif)</label><input class="input" id="ad-e" type="date" min="${todayIso()}"><span class="muted small">Pour l’alimentaire, les cosmétiques, les piles… Vous serez prévenu avant la date.</span></div>`}
     <div class="field" id="ad-sw"><label for="ad-s">Fournisseur (facultatif)</label><select class="input" id="ad-s"><option value="">—</option>${S.suppliers.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="ad-n">Note</label><input class="input" id="ad-n" placeholder="ex. Bon de livraison n° 125, carton abîmé…"></div>
     <p class="muted" id="ad-res" style="margin:0"></p><div class="small" id="ad-err" style="color:var(--danger)"></div></div>
@@ -5075,7 +5099,7 @@ function stockAdjust(id){
   const cur = ()=> hasVar(p) ? ((varOf(p, $('#ad-v').value)||{}).stock||0) : p.stock;
   const upd = ()=>{ $('#ad-cur').textContent = cur(); const base = cur(), q = Math.max(0, parseInt($('#ad-q').value)||0), after = type==='entree' ? base+q : type==='sortie' ? base-q : q;
     $('#ad-ql').textContent = type==='entree'?'Quantité reçue':type==='sortie'?'Quantité retirée':'Nouveau stock';
-    $('#ad-cw').style.display = $('#ad-sw').style.display = type==='entree'?'':'none';
+    $('#ad-cw').style.display = $('#ad-sw').style.display = type==='entree'?'':'none'; if($('#ad-ew')) $('#ad-ew').style.display = type==='entree'?'':'none';
     $('#ad-res').textContent = $('#ad-q').value==='' ? '' : `Stock après l’opération : ${Math.max(0,after)}`; return after; };
   $('#overlay').querySelectorAll('[data-adj]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); type=b.dataset.adj; $('#overlay').querySelectorAll('[data-adj]').forEach(x=>x.setAttribute('aria-pressed', x===b)); upd(); });
   $('#ad-q').oninput = upd; if($('#ad-v')) $('#ad-v').onchange = upd; $('#ad-q').focus();
@@ -5085,7 +5109,10 @@ function stockAdjust(id){
     $('#ad-ok').disabled = true;
     try{ await recordMove(p, after, type, [$('#ad-n').value.trim(), sup?'Fournisseur : '+sup.name:''].filter(Boolean).join(' · '), sup?{supplierId:sup.id}:null, hasVar(p)?$('#ad-v').value:undefined);
       if(type==='entree' && cost>0) await put('costs', p.id, {cost, updatedAt:Date.now()});
-      closeAll(); toast('Stock mis à jour'); }
+      const exp = type==='entree' && $('#ad-e') ? $('#ad-e').value : '';
+      if(exp){ const qIn = Math.max(0, parseInt($('#ad-q').value)||0), prev = {...p, stock:Math.max(0, after - qIn)};
+        const lots = [...lotsPrune(prev), {id:'l'+rnd(6), qty:qIn, exp, at:Date.now()}]; await patch('products', p.id, {lots}); p.lots = lots; }
+      closeAll(); toast(exp?'Stock et date de péremption enregistrés':'Stock mis à jour'); }
     catch(e){ dbErr(e); $('#ad-err').textContent='Enregistrement impossible.'; $('#ad-ok').disabled=false; } };
 }
 async function invValidate(){
@@ -6993,6 +7020,10 @@ document.addEventListener('click', async e=>{
       try{ await put('settings','main',s2); S.settings = s2; toast('Enregistré'); schedule(); }catch(e){ dbErr(e); } break; }
     case 'lang': { try{ localStorage.setItem('ffm-lang', langBm()?'fr':'bm'); }catch(e){} if(!langBm()) location.reload(); else schedule(); break; }
     case 'diaHow': diaHowModal(); break;
+    case 'perempOut': { const p = S.products.find(x=>x.id===id); if(!p) break; const lot = lotsLive(p).lots.find(l=>l.id===el.dataset.v); if(!lot) break;
+      try{ await recordMove(p, p.stock - lot.live, 'sortie', `Périmé le ${new Date(lot.exp+'T00:00:00').toLocaleDateString('fr-FR')}`, {reason:'peremption'}); p.stock = Math.max(0, p.stock - lot.live);
+        const lots = (p.lots||[]).filter(l=>l.id!==lot.id); await patch('products', p.id, {lots}); p.lots = lots; toast(`${lot.live} article${lot.live>1?'s':''} périmé${lot.live>1?'s':''} retiré${lot.live>1?'s':''} du stock`); schedule(); }catch(e){ dbErr(e); } break; }
+    case 'perempDeal': { S.tab = 'promos'; schedule(); setTimeout(()=>{ const sel = $('#dl-p'); if(sel){ sel.value = id; sel.scrollIntoView({block:'center'}); $('#dl-pr')?.focus(); } }, 150); break; }
     case 'lowData': if(window.ffmSetLowData){ const on = !ffmLowData(); toast(on?'📶 Économie de données activée : photos plus légères':'Économie de données désactivée'); setTimeout(()=>ffmSetLowData(on), 600); } break;
     case 'trendNew': trendForm(); break;
     case 'trendMake': { const t = trendsAll().find(x=>x.id===id); if(t) trendMake(t); break; }

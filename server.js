@@ -2556,8 +2556,11 @@ setInterval(() => { try {
   const toShip = os.filter(o => ['payee', 'preparation'].includes(o.status) || (o.status === 'en_attente' && o.confirm && o.confirm.state === 'ok')).length;
   const out = allDocs('products').filter(p => p.active !== false && !isPartnerS(p) && !isDsS(p) && (Number(p.stock) || 0) <= 0).length;
   const rev = allDocs('reviews').filter(r => r.status === 'pending' || r.approved === false).length;
+  /* Lots qui périment dans 7 jours ou moins (le stock restant est fait des lots qui périment le plus tard) */
+  const soon = allDocs('products').reduce((n, p) => { const lots = (p.lots || []).filter(l => l && l.exp && Number(l.qty) > 0); if (!lots.length) return n; let left = Math.max(0, Number(p.stock) || 0);
+    return n + [...lots].sort((a, b) => b.exp.localeCompare(a.exp)).filter(l => { const q = Math.min(Number(l.qty) || 0, left); left -= q; return q > 0 && Date.parse(l.exp + 'T00:00:00Z') - Date.parse(today() + 'T00:00:00Z') <= 7 * 864e5; }).length; }, 0);
   notify({ title: `☀️ Bonjour ! Hier : ${yd.length} commande(s), ${money(ca)}`, tags: ['sunny'], priority: 3, click: BASE_URL,
-    message: [`À confirmer : ${toConfirm}`, `À préparer ou expédier : ${toShip}`, out ? `En rupture : ${out} produit(s)` : '', rev ? `Avis à modérer : ${rev}` : '', 'Détails : Gestion › Tableau de bord'].filter(Boolean).join('\n') }).catch(() => {});
+    message: [`À confirmer : ${toConfirm}`, `À préparer ou expédier : ${toShip}`, out ? `En rupture : ${out} produit(s)` : '', soon ? `⏳ Péremption dans 7 jours ou moins : ${soon} lot(s) (Gestion › Stock)` : '', rev ? `Avis à modérer : ${rev}` : '', 'Détails : Gestion › Tableau de bord'].filter(Boolean).join('\n') }).catch(() => {});
 } catch (e) { console.warn('Résumé du matin :', e.message); } }, 15 * 60e3).unref();
 
 /* Test des notifications (équipe) */
