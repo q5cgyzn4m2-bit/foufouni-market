@@ -2361,12 +2361,13 @@ app.get('/api/admin/state', requireStaff, (req, res) => {
     moves: allDocs('fin-moves').sort((a, b) => b.createdAt - a.createdAt), ledger: allDocs('fin-ledger').sort((a, b) => b.createdAt - a.createdAt),
     finConfig: getDoc('fin-config', 'main') || {},
     watchers: allDocs('watchers').sort((a, b) => b.at - a.at).slice(0, 500),
+    trends: allDocs('trends').slice(0, 300),
     cashSessions: allDocs('cash-sessions').sort((a, b) => b.openedAt - a.openedAt).slice(0, 200), avoirs: allDocs('avoirs').sort((a, b) => b.createdAt - a.createdAt).slice(0, 500),
     notifications: { active: !!NTFY.topic, abandonMinutes: ABANDON_MIN },
     settings: s, users: store.users.list(), providers: providers(), configured: CONFIGURED, me: req.user
   });
 });
-const ADMIN_COLS = new Set(['articles', 'aff-clicks', 'products', 'product-images', 'costs', 'stock-moves', 'lp-stats', 'campaigns', 'contact-flags', 'drivers', 'delivery-photos', 'purchases', 'reviews', 'review-images', 'bundles', 'promos', 'orders', 'settings', 'affiliates', 'aff-payouts', 'aff-lookup', 'clients', 'suppliers', 'fin-moves', 'fin-ledger', 'fin-config', 'social-posts', 'ad-spend', 'pros', 'cash-sessions', 'avoirs', 'watchers']);
+const ADMIN_COLS = new Set(['trends', 'articles', 'aff-clicks', 'products', 'product-images', 'costs', 'stock-moves', 'lp-stats', 'campaigns', 'contact-flags', 'drivers', 'delivery-photos', 'purchases', 'reviews', 'review-images', 'bundles', 'promos', 'orders', 'settings', 'affiliates', 'aff-payouts', 'aff-lookup', 'clients', 'suppliers', 'fin-moves', 'fin-ledger', 'fin-config', 'social-posts', 'ad-spend', 'pros', 'cash-sessions', 'avoirs', 'watchers']);
 function adminTarget(req) {
   const { col, id } = req.params;
   if (!ADMIN_COLS.has(col) || !validId(id)) throw httpErr(400, 'Requête invalide.');
