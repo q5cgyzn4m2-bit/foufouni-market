@@ -19,6 +19,34 @@
     return j;
   };
   window.ffmForceReload = () => { for (const k in etags) delete etags[k]; };
+  /* Réseau faible (2G/3G ou « économie de données ») : photos plus légères, pas de vidéo préchargée, actualisation espacée */
+  const lowData = () => { try { const v = localStorage.getItem('ffm-lowdata'); if (v === '1' || v === '0') return v === '1'; } catch (e) {}
+    const c = navigator.connection; return !!(c && (c.saveData || /(^|-)2g$|^3g$/.test(c.effectiveType || ''))); };
+  window.ffmLowData = lowData;
+  window.ffmSetLowData = on => { try { localStorage.setItem('ffm-lowdata', on ? '1' : '0'); } catch (e) {} location.reload(); };
+  const lightImgs = list => { if (!lowData()) return; (list || []).forEach(p => { if (typeof p.image === 'string' && /^\/img\//.test(p.image)) p.image = /[?&]w=\d+/.test(p.image) ? p.image.replace(/([?&]w=)\d+/, '$1360') : p.image + (p.image.includes('?') ? '&' : '?') + 'w=360'; }); };
+  /* Hors ligne : on garde en mémoire du téléphone les photos du catalogue (une fois par jour, seulement avec une bonne connexion) */
+  const warmImgs = () => { try { if (lowData() || !navigator.onLine || !('serviceWorker' in navigator) || Date.now() - Number(localStorage.getItem('ffm-warm') || 0) < 864e5) return; localStorage.setItem('ffm-warm', String(Date.now())); } catch (e) { return; }
+    const urls = [...new Set(S.products.filter(p => p.active !== false).map(p => p.image).filter(u => typeof u === 'string' && u.startsWith('/img/')))].slice(0, 60);
+    let i = 0; const next = () => { if (i >= urls.length || !navigator.onLine) return; fetch(urls[i++], { credentials: 'same-origin' }).catch(() => {}).finally(() => setTimeout(next, 400)); }; setTimeout(next, 4000); };
+  /* Commandes gardées quand le réseau coupe, renvoyées toutes seules au retour du réseau */
+  const OQ = 'ffm-oq';
+  const oqGet = () => { try { return JSON.parse(localStorage.getItem(OQ) || '[]') || []; } catch (e) { return []; } };
+  const oqSet = l => { try { localStorage.setItem(OQ, JSON.stringify(l.slice(-10))); } catch (e) {} };
+  const netDown = e => !e.status && (!navigator.onLine || e instanceof TypeError || /fetch|network|réseau|Load failed/i.test(e.message || ''));
+  window.ffmPendingOrders = () => oqGet();
+  let oqBusy = false;
+  const oqFlush = async () => { if (oqBusy || !navigator.onLine) return; const l = oqGet(); if (!l.length) return; oqBusy = true; const keep = [];
+    for (const q of l) { try { const r = await api('POST', '/api/orders', q.body); addMine(r.id, r.token); if (typeof toast === 'function') toast(`✅ Réseau revenu : votre commande ${(r.order && r.order.number) || ''} a bien été envoyée`); }
+      catch (e) { if (netDown(e)) keep.push(q); else if (typeof toast === 'function') toast('Une commande gardée hors ligne n’a pas pu être passée : ' + (e.message || 'erreur')); } }
+    oqSet(keep); oqBusy = false; if (keep.length < l.length) { load(); syncAlerts(); } };
+  window.ffmFlushOrders = oqFlush;
+  window.addEventListener('online', () => setTimeout(oqFlush, 1500));
+  setInterval(oqFlush, 60000); setTimeout(oqFlush, 5000);
+  /* Envoi d'une commande : si le réseau coupe et que le paiement se fait à la livraison, la commande est gardée et repartira seule */
+  const postOrder = async body => { body = { ...body, clientRef: body.clientRef || ('cr-' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36)) };
+    try { return await api('POST', '/api/orders', body); }
+    catch (e) { if (netDown(e) && (body.method === 'cod' || !body.method)) { const l = oqGet(); l.push({ body: { ...body, queuedAt: Date.now() }, at: Date.now() }); oqSet(l); return { queued: true, body }; } throw e; } };
   S.users = [];
 
   const KEY = 'ffm-my-orders';
@@ -36,8 +64,8 @@
         S.settings = mergeSettings(s.settings); providers = s.providers; configured = s.configured || {}; notif = s.notifications || {};
       } else {
         const s = await apiPoll('/api/public/catalog');
-        if (s) { S.products = s.products; S.bundles = s.bundles || []; S.reviews = s.reviews || []; S.articles = s.articles || []; S.settings = mergeSettings(s.settings); providers = s.providers;
-          if (window.applyDeal) try { applyDeal(S.products); } catch (e) {} }
+        if (s) { lightImgs(s.products); S.products = s.products; S.bundles = s.bundles || []; S.reviews = s.reviews || []; S.articles = s.articles || []; S.settings = mergeSettings(s.settings); providers = s.providers;
+          if (window.applyDeal) try { applyDeal(S.products); } catch (e) {} warmImgs(); }
         else if (!myOrders().length) return;
         const got = await Promise.all(myOrders().slice(0, 20).map(m => api('GET', `/api/orders/${encodeURIComponent(m.id)}?t=${encodeURIComponent(m.t)}`).catch(() => null)));
         S.orders = got.filter(Boolean).sort((a, b) => b.createdAt - a.createdAt);
@@ -157,7 +185,7 @@
     S.isAdmin = !!me; S.myName = me ? me.name : ''; S.uid = me ? me.id : null; S.live = false;
     try { S.cart = JSON.parse(localStorage.getItem('ffm-cart') || '[]'); } catch (e) {}
     await load(); S.ready = true; schedule();
-    clearInterval(pollT); pollT = setInterval(() => { if (!document.hidden) load(); }, me ? 30000 : 120000);
+    clearInterval(pollT); pollT = setInterval(() => { if (!document.hidden) load(); }, me ? (lowData() ? 60000 : 30000) : (lowData() ? 300000 : 120000));
     handleReturn();
     if (window.__ffmNewRef && !me) api('POST', '/api/aff/click', { code: window.__ffmNewRef }).catch(() => {});
     if (window.__ffmNewSrc && !me) api('POST', '/api/visit', { src: window.__ffmNewSrc }).catch(() => {});
@@ -379,11 +407,12 @@
     if (!payCheck()) return;
     const btn = document.querySelector('[data-a="coNext"]'); btn.disabled = true; btn.textContent = 'Préparation du paiement…';
     try {
-      const r = await api('POST', '/api/orders', {
+      const r = await postOrder({
         items: S.cart.map(l => l.b ? { bundle: l.b, qty: l.qty, ...(l.vs ? { vs: l.vs } : {}), ...(l.pick ? { pick: l.pick } : {}) } : (l.v ? { id: l.id, qty: l.qty, v: l.v } : { id: l.id, qty: l.qty })), promoCode: S.appliedPromo ? S.appliedPromo.code : '',
         customer: { name: CO.name, phone: CO.phone, address: CO.address, city: CO.city, note: CO.note, country: CO.country || 'ML', ...(CO.geo ? { geo: CO.geo } : {}) }, payRef: CO.payRef || '', hp: CO.hp || '', ...(CO.voucher && CO.voucher.code ? { voucher: CO.voucher.code } : {}), ...(CO.dia ? { diaspora: { name: CO.bname || '', phone: CO.bphone || '', country: CO.bcountry || '', email: CO.bemail || '' } } : {}),
         delivery: CO.delivery, carrier: CO.carrier || '', slot: CO.slot || '', proCode: S.pro ? S.pro.code : '', usePoints: !!CO.usePoints, loyaltyProof: CO.usePoints ? myOrders().slice(0, 20) : [], parrain: typeof parrainCode === 'function' ? parrainCode() : '', lpAb: typeof abMap === 'function' ? abMap() : {}, giftPick: typeof giftPickKey === 'function' ? giftPickKey() : '', method: CO.method, cartId, ref: refCode(), source: srcCode(), campaign: cmpCode(), lpPids: lpSeen().filter(id => S.cart.some(l => l.id === id))
       });
+      if (r.queued) { clearTimeout(syncT); S.cart = []; S.appliedPromo = null; saveCart(); schedule(); offlineOrderModal(r.body); return; }
       addMine(r.id, r.token); syncAlerts();
       { const tt = computeTotals(S.cart, S.appliedPromo, CO.delivery, CO); ttTrack('PlaceAnOrder', { transaction_id: (r.order && r.order.number) || r.id, value: Math.round(tt.total), contents: tt.lines.filter(l => l.kind === 'product').map(l => ttItem(l.p, l.qty, l.unit)) }); ttIdentify(CO.phone); }
       clearTimeout(syncT); cartId = newCartId(); contact = null; try { localStorage.setItem('ffm-cart-id', cartId); } catch (e) {}
@@ -399,15 +428,22 @@
   /* ---------- page de vente : commande express (paiement à la livraison), contact laissé, offre après commande ---------- */
   window.expressOrder = async function (o) {
     const items = o.items || [o.v ? { id: o.p.id, qty: o.qty, v: o.v } : { id: o.p.id, qty: o.qty }];
-    const r = await api('POST', '/api/orders', {
+    const r = await postOrder({
       items, promoCode: '', method: 'cod', delivery: 'livraison', carrier: '', slot: o.slot || '', proCode: S.pro ? S.pro.code : '', parrain: typeof parrainCode === 'function' ? parrainCode() : '', lpAb: typeof abMap === 'function' ? abMap() : {}, giftPick: o.giftPick || '',
       customer: { name: o.name, phone: o.phone, address: o.address, city: S.settings.city || 'Bamako', note: '', country: 'ML' }, hp: o.hp || '',
       cartId, ref: refCode(), source: srcCode(), campaign: cmpCode(), lpPids: o.p ? [o.p.id] : []
     });
+    if (r.queued) { offlineOrderModal(r.body); return { number: 'en attente de réseau', total: 0, items: [], queued: true }; }
     addMine(r.id, r.token); syncAlerts();
     ttTrack('PlaceAnOrder', { transaction_id: (r.order && r.order.number) || r.id, value: Math.round(r.order ? r.order.total : 0), contents: o.p ? [ttItem(o.p, o.qty, o.unit)] : [] }); ttIdentify(o.phone);
     load(); return r.order;
   };
+  function offlineOrderModal(body) {
+    const ov = document.getElementById('overlay'); if (!ov) return;
+    ov.innerHTML = `<div class="scrim" data-a="closeAll"><div class="modal" role="dialog" aria-modal="true" aria-label="Commande gardée"><div class="m-h"><h2>📴 Pas de réseau pour l’instant</h2><button class="x" data-a="closeAll" aria-label="Fermer">×</button></div>
+      <div class="m-b"><p style="margin-top:0"><b>Votre commande est gardée sur ce téléphone.</b> Elle partira toute seule dès que le réseau revient, même si vous fermez cette page (rouvrez simplement le site).</p>
+      <p class="small muted">Vous recevrez la confirmation à ce moment-là. Inutile de recommander : elle ne sera jamais passée deux fois.</p></div>
+      <div class="m-f"><button class="btn primary" data-a="closeAll">Compris</button></div></div></div>`; }
   /* Suivi en direct (client) */
   window.orderTrack = (id, t) => api('GET', '/api/orders/' + encodeURIComponent(id) + '/track?t=' + encodeURIComponent(t || ''));
   window.orderGeo = (id, t, g) => api('POST', '/api/orders/' + encodeURIComponent(id) + '/geo', { t, ...g });

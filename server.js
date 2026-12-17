@@ -1892,6 +1892,9 @@ app.post('/api/orders', h(async (req, res) => {
   if (limited('order:' + req.ip, 15, 600e3)) throw httpErr(429, 'Trop de commandes en peu de temps. Réessayez plus tard.');
   const b = req.body || {};
   if (String(b.hp || '').trim()) { audit(null, 'fraud', { what: 'Commande d’un robot bloquée (champ piège rempli)', ip: req.ip }); throw httpErr(400, 'Commande refusée.'); }
+  /* Commande gardée hors ligne puis renvoyée : on ne la crée jamais deux fois */
+  const clientRef = /^cr-[a-z0-9]{8,24}$/.test(String(b.clientRef || '')) ? String(b.clientRef) : '';
+  if (clientRef) { const ex = allDocs('orders').find(o => o.clientRef === clientRef); if (ex) return res.json({ id: ex.id, token: ex.token, redirect: null, order: publicOrder(getDoc('orders', ex.id), ex.id), duplicate: true }); }
   { const dg = String(b.customer?.phone || '').replace(/\D/g, '').slice(-8), since = Date.now() - 864e5;
     if (dg.length === 8 && String(b.method) === 'cod' && allDocs('orders').filter(o => o.status === 'en_attente' && o.payment?.method === 'cod' && (o.createdAt || 0) > since && String(o.customer?.phone || '').replace(/\D/g, '').slice(-8) === dg).length >= (Number(settings().maxOpenCod) || 3)) {
       audit(null, 'fraud', { what: `Trop de commandes en cours pour le ${dg}`, ip: req.ip });
@@ -1934,6 +1937,7 @@ app.post('/api/orders', h(async (req, res) => {
   if (gift && gift.item.pid) t.lines.push({ id: gift.item.pid, name: '🎁 ' + gift.item.name + ' (offert)', price: 0, qty: 1, gift: true });
   const id = newOrderId();
   const order = {
+    ...(clientRef ? { clientRef, ...(b.queuedAt && Number(b.queuedAt) < Date.now() ? { queuedAt: Number(b.queuedAt) } : {}) } : {}),
     number: 'FM-' + new Date().toISOString().slice(2, 10).replace(/-/g, '') + '-' + rnd(4),
     items: t.lines, subtotal: t.subtotal, discount: t.discount, shipping: t.shipping, total: t.total, promoCode: t.promoCode, affiliate: t.affiliate, ...(t.carrier ? { carrier: t.carrier } : {}), ...(t.shipQuote ? { shipQuote: true } : {}), ...(gift ? { gift: gift.item.name, giftItem: { name: gift.item.name, pid: gift.item.pid, at: gift.at } } : {}),
     lpPids: (Array.isArray(b.lpPids) ? b.lpPids : []).map(String).filter(x => validId(x) && t.lines.some(l => l.id === x)).slice(0, 20),

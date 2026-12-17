@@ -1,10 +1,16 @@
-/* v2 — ne garde jamais en secours une page qui ne vient pas de la boutique (ex. page « suspended » de l'hébergeur) */
+/* v3 — photos gardées hors ligne. v2 — ne garde jamais en secours une page qui ne vient pas de la boutique (ex. page « suspended » de l'hébergeur) */
 /* foûfoûni-Market — notifications push + mode hors ligne de la caisse (réseau d'abord, copie de secours si pas de réseau) */
-const OFF = 'ffm-offline';
+const OFF = 'ffm-offline', IMG = 'ffm-img-v1';
+let trimT = 0; const trimImg = c => { if (Date.now() - trimT < 30000) return; trimT = Date.now(); c.keys().then(ks => { const extra = ks.length - 250; for (let i = 0; i < extra; i++) c.delete(ks[i]); }).catch(() => {}); };
 const OFF_API = ['/api/me', '/api/admin/state', '/api/public/catalog'];
 self.addEventListener('fetch', e => {
   const r = e.request; if (r.method !== 'GET') return;
   const u = new URL(r.url); if (u.origin !== self.location.origin) return;
+  /* Photos des produits : gardées dans le téléphone (adresse versionnée), donc visibles hors ligne et rechargées sans réseau */
+  if (/^\/img\/(p|pi)\//.test(u.pathname)) {
+    e.respondWith(caches.open(IMG).then(c => c.match(r).then(hit => hit || fetch(r).then(res => { if (res.ok && res.type === 'basic' && !res.redirected) { c.put(r, res.clone()).then(() => trimImg(c)).catch(() => {}); } return res; }))).catch(() => fetch(r)));
+    return;
+  }
   const nav = r.mode === 'navigate', asset = u.pathname === '/adapter.js' || u.pathname === '/manifest.webmanifest' || /^\/icon-\d+\.png$/.test(u.pathname), api = OFF_API.includes(u.pathname);
   if (!nav && !asset && !api) return;
   const key = nav ? '/' : u.pathname;
