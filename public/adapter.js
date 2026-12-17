@@ -382,6 +382,7 @@
   window.socialApi = async (method, path, body) => { if (!/^\/api\/admin\/social\//.test(path)) throw new Error('chemin'); const j = await api(method, path, body); reload(); return j; };
   window.deleteVideo = file => api('DELETE', '/api/admin/video/' + encodeURIComponent(file)).catch(() => {});
   window.seoAI = pid => api('POST', '/api/admin/ai/seo', { productId: pid });
+  window.anglesAI = body => api('POST', '/api/admin/ai/angles', body);
   window.descAI = (pid, draft, save) => api('POST', '/api/admin/ai/desc', { productId: pid || '', draft: draft || null, save: !!save });
   window.articleAI = body => api('POST', '/api/admin/ai/article', body);
   window.findOrder = (number, phone) => api('POST', '/api/orders/find', { number, phone });

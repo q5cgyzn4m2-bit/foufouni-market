@@ -6031,7 +6031,7 @@ function productForm(p){
           <button type="button" class="btn ghost sm" id="lp-vimp" style="margin-top:6px;display:none">⬇️ Importer cette vidéo sur la boutique</button>
           <input type="hidden" id="lp-vfile-url" value="${esc(p.lpVideoFile||(/\/media\/v/.test(p.lpVideo||'')?p.lpVideo:''))}"><div id="lp-vfile-box" class="small" style="margin-top:6px"></div>`:''}</div>
           <div class="field"><label for="lp-vidt">Titre de la vidéo</label><input class="input" id="lp-vidt" maxlength="70" value="${esc(p.lpVideoTitle||'')}" placeholder="ex. Le boubou porté"></div></div>
-          <div class="field"><label>Légende de chaque angle (photos)</label><div id="pf-caps"></div></div>
+          <div class="field"><label>Légende de chaque angle (photos)</label>${window.anglesAI?`<div class="row" style="gap:8px;align-items:center;margin:0 0 8px"><button type="button" class="btn ghost sm" id="pf-capai" style="flex:0;white-space:nowrap">✨ Rédiger les légendes avec l’IA</button><span class="small muted" id="pf-capai-st">L’IA regarde chaque photo et remplit les légendes vides.</span></div>`:''}<div id="pf-caps"></div></div>
           <div class="field" style="margin:0"><label>Vue à 360° (facultatif)</label><p class="muted small" style="margin:0 0 6px">Prenez 12 à 24 photos en tournant autour du produit (posé au même endroit, même distance), puis ajoutez-les dans l’ordre.</p>
             <div id="pf-spin" class="small muted"></div><div class="row" style="gap:8px;margin-top:6px"><label class="btn ghost sm" style="flex:0;white-space:nowrap">📸 Ajouter les photos 360°<input type="file" accept="image/*" multiple id="pf-spinf" class="sr"></label><button type="button" class="btn ghost sm" id="pf-spinx" style="flex:0;white-space:nowrap">Retirer la vue 360°</button></div></div>
           <h4 style="margin:18px 0 6px">⚡ Leviers de vente</h4>
@@ -6064,6 +6064,20 @@ function productForm(p){
   const pid = p.id || newId('p');
   let items = (p.image ? [{kind:'main', src:p.image, data:p.image}] : []).concat((p.gallery||[]).map(gid=>({kind:'old', id:gid, src:extraSrc(gid)}))).concat((p.newPhotos||[]).map(d=>({kind:'new', src:d, data:d}))), removed = []; delete p.newPhotos;
   items.forEach((it,i)=>{ it.cap = Object.assign({t:'',d:''}, (p.angleCaps||[])[i]||{}); });
+  /* Légendes automatiques : photos réduites (≈ 640 px) envoyées à l'IA, seules les légendes vides sont remplies (toutes si elles sont déjà toutes remplies) */
+  const capShrink = src => new Promise(res=>{ if(!src){ res(''); return; } const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = ()=>{ try{ const k = Math.min(1, 640/Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth*k); c.height = Math.round(im.naturalHeight*k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.82)); }catch(e){ res(''); } };
+    im.onerror = ()=>res(''); im.src = /^\/img\/p\//.test(src) ? src.replace(/([?&]w=)\d+/, '$1640') : src; });
+  if($('#pf-capai')) $('#pf-capai').onclick = async e=>{ e.preventDefault(); const btn = e.currentTarget, st = $('#pf-capai-st');
+    if(!items.length){ st.textContent = 'Ajoutez d’abord des photos.'; return; }
+    const empty = items.map((it,i)=>(!String(it.cap.t||'').trim() && !String(it.cap.d||'').trim()) ? i : -1).filter(i=>i>=0), todo = empty.length ? empty : items.map((_,i)=>i);
+    btn.disabled = true; st.textContent = `L’IA regarde ${todo.length} photo${todo.length>1?'s':''}…`;
+    try{ const photos = await Promise.all(todo.map(i=>capShrink(items[i].data||items[i].src)));
+      const r = await window.anglesAI({photos, name:$('#pf-name')?.value||p.name||'', category:$('#pf-cat')?.value||p.category||'', description:$('#pf-desc')?.value||p.description||''});
+      let n = 0; todo.forEach((i,k)=>{ const a = (r.angles||[])[k]; if(a && (a.t||a.d)){ items[i].cap = {t:a.t||'', d:a.d||''}; n++; } });
+      drawCaps(); st.textContent = n ? `✅ ${n} légende${n>1?'s':''} rédigée${n>1?'s':''} : relisez-les puis enregistrez le produit.` : 'L’IA n’a rien proposé, réessayez.'; }
+    catch(x){ st.textContent = '❌ ' + (x.message||'Rédaction impossible.'); }
+    btn.disabled = false; };
   const drawCaps = ()=>{ const box = $('#pf-caps'); if(!box) return; box.innerHTML = items.length ? items.map((it,i)=>`<div class="cap-ed"><div class="t">${it.src?`<img src="${esc(it.src)}" alt="">`:''}</div><div><input class="input" data-cap="t" data-i="${i}" maxlength="60" value="${esc(it.cap.t)}" placeholder="Angle ${i+1} : ex. ${['Vue de face','Le détail de la broderie','La finition du col','Vue de dos'][i%4]}" style="padding:7px 10px;margin-bottom:5px"><input class="input" data-cap="d" data-i="${i}" maxlength="220" value="${esc(it.cap.d)}" placeholder="Ce que le client doit remarquer sur cette photo" style="padding:7px 10px"></div></div>`).join('') : '<p class="muted small" style="margin:0">Ajoutez des photos pour les légender.</p>';
     box.querySelectorAll('[data-cap]').forEach(x=>x.oninput=()=>{ items[Number(x.dataset.i)].cap[x.dataset.cap] = x.value; }); };
   const drawGal = ()=>{ items.forEach(it=>{ if(!it.cap) it.cap = {t:'',d:''}; if(it.kind==='old' && !it.src) it.src = extraSrc(it.id); }); setTimeout(drawCaps, 0);

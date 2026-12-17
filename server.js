@@ -1417,6 +1417,31 @@ N'invente aucune caractéristique, promotion, garantie ou certification absente 
 }));
 
 /* Rédaction automatique de la description et des points forts d'un produit (à partir de ses informations et de sa photo) */
+/* Légendes des angles : l'IA regarde chaque photo et écrit un titre court + ce que le client doit remarquer */
+app.post('/api/admin/ai/angles', express.json({ limit: '12mb' }), requireStaff, h(async (req, res) => {
+  if (!env.ANTHROPIC_API_KEY) throw httpErr(503, 'Ajoutez la clé ANTHROPIC_API_KEY sur Render pour rédiger les légendes automatiquement.');
+  if (limited('angles:' + req.user.id, 60, 3600e3)) throw httpErr(429, 'Trop de demandes en une heure, réessayez plus tard.');
+  const b = req.body || {}, imgRe = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
+  const photos = (Array.isArray(b.photos) ? b.photos : []).slice(0, 12).map(x => imgRe.exec(String(x || '')));
+  if (!photos.some(Boolean)) throw httpErr(400, 'Aucune photo à analyser.');
+  const s = settings(), clip = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const system = `Tu légendes les photos d'un article pour « ${s.shopName} », boutique en ligne à ${s.city || 'Bamako'} (Mali). Français simple et chaleureux, vouvoiement, sans emojis.
+Pour CHAQUE photo, dans l'ordre (photo 1, photo 2…), écris :
+- t : un titre court (2 à 6 mots) qui dit ce que montre la photo (ex. « Vue de face », « Porté avec le masque », « Les 4 coloris »). Évite de répéter le même titre.
+- d : une phrase (60 à 150 caractères) qui dit ce que le client doit remarquer sur cette photo et pourquoi c'est utile pour lui.
+RÈGLES STRICTES : décris seulement ce qui est visible ou donné dans les informations. N'invente AUCUNE matière, dimension, marque, protection UV, certification, chiffre ou promesse. Si une photo n'est pas claire, reste général.
+Réponds UNIQUEMENT avec un objet JSON sur une ligne : {"angles":[{"t":"…","d":"…"}, …]} avec exactement une entrée par photo.`;
+  const content = [];
+  photos.forEach((m, i) => { content.push({ type: 'text', text: `Photo ${i + 1} :` + (m ? '' : ' (illisible, mets t et d vides)') }); if (m) content.push({ type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } }); });
+  content.push({ type: 'text', text: 'Informations de l’article : ' + JSON.stringify({ nom: clip(b.name, 140), categorie: clip(b.category, 60), description: clip(b.description, 500) || undefined, nombre_de_photos: photos.length }) });
+  let txt;
+  try { txt = await askClaude(system, [{ role: 'user', content }], 400 + photos.length * 160, 90000); }
+  catch (e) { throw httpErr(e.status === 503 ? 503 : 502, e.status === 503 ? e.message : aiWhy(e)); }
+  let o; try { o = parseAIJson(txt); } catch (e) { throw httpErr(502, 'Réponse de l’IA illisible, réessayez.'); }
+  const angles = photos.map((m, i) => { const a = (Array.isArray(o.angles) ? o.angles : [])[i] || {}; return { t: clip(a.t, 60), d: clip(a.d, 220) }; });
+  audit(req.user, 'ai', { what: `Légendes des photos rédigées par l’IA (${photos.length})`, label: clip(b.name, 80) });
+  res.json({ angles });
+}));
 app.post('/api/admin/ai/desc', express.json({ limit: '200kb' }), requireStaff, h(async (req, res) => {
   if (!env.ANTHROPIC_API_KEY) throw httpErr(503, 'Ajoutez la clé ANTHROPIC_API_KEY sur Render pour la rédaction automatique.');
   if (limited('desc:' + req.user.id, 400, 3600e3)) throw httpErr(429, 'Trop de demandes en une heure.');
