@@ -855,6 +855,10 @@ tr.click:hover td{background:var(--surface-2)}
 .sess-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between;padding:10px 14px;border-radius:12px;background:rgba(60,170,105,.13);border:1px solid rgba(60,170,105,.45);margin-bottom:12px;font-size:14px;color:inherit}
 .ds-grp{padding:10px 0;border-top:1px solid var(--line)}.ds-grp:first-of-type{border-top:0;padding-top:0}
 .ds-note{margin-bottom:8px}
+.plan-svg{width:100%;height:auto;max-height:62vh;color:inherit;display:block}.plan-hit{animation:planPulse 1.1s ease-in-out infinite}@keyframes planPulse{50%{opacity:.55}}@media (prefers-reduced-motion:reduce){.plan-hit{animation:none}}
+.kiosk{position:fixed;inset:0;z-index:1000;background:var(--bg,#100E0B);overflow:auto}.kiosk-in{max-width:980px;margin:0 auto;padding:30px 20px 40px}.kiosk-list{display:grid;gap:8px}
+.where-card{border:1px solid var(--line);border-radius:18px;padding:16px;background:rgba(127,127,127,.06)}.where-top{display:flex;gap:16px;align-items:center;margin-bottom:12px}.where-top img{width:96px;height:96px;object-fit:cover;border-radius:12px}
+.where-n{font-size:20px}.where-p{font:800 26px var(--f-d);margin:4px 0}.where-loc{font:800 22px var(--f-d);color:#E9C987;margin:6px 0 10px}
 .deal{display:grid;grid-template-columns:minmax(0,220px) 1fr;gap:18px;align-items:center;margin:0 0 28px;padding:16px;border-radius:20px;border:1px solid rgba(233,201,135,.55);background:linear-gradient(120deg,rgba(214,120,40,.22),rgba(20,16,10,.4))}
 .deal-im{position:relative;border:0;padding:0;background:none;border-radius:14px;overflow:hidden;aspect-ratio:1;cursor:pointer}.deal-im img{width:100%;height:100%;object-fit:cover}.deal-pct{position:absolute;top:8px;left:8px;background:#C0392B;color:#fff;font-weight:800;padding:4px 10px;border-radius:999px}
 .deal-k{font-weight:800;color:#E9C987;letter-spacing:.5px;text-transform:uppercase;font-size:13px}.deal h2{margin:4px 0 6px;font-size:26px}.deal-pr b{font:800 30px var(--f-d)}.deal-pr s{opacity:.6;margin-left:10px}
@@ -1796,7 +1800,7 @@ function posScan(code){
   const before = S.pos.reduce((t,l)=>t+l.qty,0);
   addToCart(p.id, 1, 'pos', v ? v.key : '');
   const added = S.pos.reduce((t,l)=>t+l.qty,0) > before;
-  beep(added); S.posLcd = {l1:(added?'':'STOCK ÉPUISÉ · ')+p.name+(v?' '+v.key:''), l2:fmt(v?vPrice(p,v.key):p.price)}; schedule(); return true;
+  beep(added); S.posLcd = {l1:(added?'':'STOCK ÉPUISÉ · ')+p.name+(v?' '+v.key:''), l2:fmt(v?vPrice(p,v.key):p.price)+(locOf(p)?' · 📍 '+locText(p,true):'')}; schedule(); return true;
 }
 /* Douchette : saisie très rapide terminée par Entrée, n'importe où sur la page de caisse */
 (function(){ let buf = '', t0 = 0;
@@ -2109,6 +2113,60 @@ function perempPanel(){ const l = perempList(); const tracked = S.products.some(
     <div class="tbl-wrap"><table><thead><tr><th>Produit</th><th>Péremption</th><th style="text-align:right">Qté</th><th></th></tr></thead><tbody>${l.map(({p,l:x})=>`<tr><td>${esc(p.name)}</td><td style="white-space:nowrap">${new Date(x.exp+'T00:00:00').toLocaleDateString('fr-FR')} ${perempBadge(x.days)}</td><td style="text-align:right">${x.live}</td>
       <td style="white-space:nowrap">${x.days<0?`<button class="btn danger sm" data-a="perempOut" data-id="${p.id}" data-v="${x.id}">Retirer ${x.live}</button>`:`<button class="btn ghost sm" data-a="perempDeal" data-id="${p.id}">⚡ Offre du jour</button>`}</td></tr>`).join('')}</tbody></table></div></div>`; }
 function lotsLine(p){ const L = lotsLive(p); if(!L.lots.length) return ''; return `<div class="small muted" style="margin-top:2px">${L.lots.map(l=>`${l.live} × ${new Date(l.exp+'T00:00:00').toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'})}${l.days<=PEREMP_DAYS()?' '+perempBadge(l.days):''}`).join(' · ')}${L.untracked?` · ${L.untracked} sans date`:''}</div>`; }
+
+/* ===================== Plan du magasin : rayons, étagères, borne « Où est-il ? » ===================== */
+const planCfg = () => { const m = S.settings.storeMap; return m && Array.isArray(m.rayons) ? m : {rayons:[]}; };
+const locOf = p => (p && p.loc && (p.loc.r || p.loc.e)) ? p.loc : null;
+const rayonOf = id => planCfg().rayons.find(r=>r.id===id);
+const LEVELS = {h:'en haut', m:'au milieu', b:'en bas'};
+const locText = (p, short) => { const l = locOf(p); if(!l) return ''; const r = rayonOf(l.r); const rn = r ? r.name : l.r;
+  return short ? `${rn||''}${l.e?' · ét. '+l.e:''}` : `Rayon ${rn||'?'}${l.e?` · étagère ${l.e}`:''}${l.n&&LEVELS[l.n]?` · ${LEVELS[l.n]}`:''}`; };
+function planSVG(hl){ const rs = planCfg().rayons; if(!rs.length) return '';
+  const cols = Math.min(rs.length, 6), W = 150, G = 26, maxSh = Math.max(...rs.map(r=>Math.max(1, Number(r.shelves)||1))), CH = 34, H = 40 + maxSh*CH + 16;
+  const rows = Math.ceil(rs.length/cols), vw = cols*W + (cols-1)*G + 20, vh = rows*(H+G) + 50;
+  let out = `<svg class="plan-svg" viewBox="0 0 ${vw} ${vh}" role="img" aria-label="Plan du magasin${hl?' : '+esc(locText({loc:hl})):''}">`;
+  rs.forEach((r,i)=>{ const x = 10 + (i%cols)*(W+G), y = 10 + Math.floor(i/cols)*(H+G), n = Math.max(1, Number(r.shelves)||1), on = hl && hl.r===r.id;
+    out += `<g><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="12" fill="${on?'rgba(233,201,135,.18)':'rgba(127,127,127,.08)'}" stroke="${on?'#E9C987':'rgba(127,127,127,.45)'}" stroke-width="${on?3:1.5}"/>
+      <text x="${x+W/2}" y="${y+26}" text-anchor="middle" font-size="16" font-weight="800" fill="${on?'#E9C987':'currentColor'}">${esc(r.name)}</text>`;
+    for(let k=1;k<=n;k++){ const sy = y + 38 + (k-1)*CH, hit = on && String(hl.e)===String(k);
+      out += `<rect x="${x+10}" y="${sy}" width="${W-20}" height="${CH-8}" rx="6" fill="${hit?'#E9C987':'rgba(127,127,127,.14)'}" ${hit?'class="plan-hit"':''}/><text x="${x+W/2}" y="${sy+18}" text-anchor="middle" font-size="12" font-weight="${hit?800:500}" fill="${hit?'#100E0B':'currentColor'}" opacity="${hit?1:.7}">Étagère ${k}${hit&&hl.n&&LEVELS[hl.n]?' · '+LEVELS[hl.n]:''}</text>`; }
+    out += `</g>`; });
+  out += `<text x="${vw/2}" y="${vh-14}" text-anchor="middle" font-size="13" fill="currentColor" opacity=".6">▼ Entrée / caisse</text></svg>`; return out; }
+function panePlan(){ const m = planCfg(), placed = S.products.filter(p=>locOf(p)).length, all = S.products.filter(p=>!isPartner(p)&&!isDs(p)).length;
+  return `<div class="toolbar"><h2 style="font-size:24px;flex:1">🗺️ Plan du magasin</h2><button class="btn primary" data-a="planKiosk">🔎 Ouvrir la borne « Où est-il ? »</button></div>
+  <div class="panel"><p class="muted small" style="margin-top:0">Décrivez vos rayons (gondoles, murs, vitrines) et le nombre d’étagères de chacun. Ensuite, dans chaque fiche produit, choisissez son rayon et son étagère. Quand on scanne un article (caisse, réception, borne), l’écran montre où il se range.</p>
+    <div id="plan-ed">${(m.rayons.length?m.rayons:[{id:'A',name:'A',shelves:5}]).map((r,i)=>planRow(r,i)).join('')}</div>
+    <div class="fin-actions" style="margin:10px 0 0"><button class="btn ghost sm" data-a="planAdd">+ Ajouter un rayon</button><button class="btn primary sm" data-a="planSave">Enregistrer le plan</button></div></div>
+  ${m.rayons.length?`<div class="panel"><h3>Aperçu</h3>${planSVG(null)}<p class="small muted" style="margin:8px 0 0">${placed} article${placed>1?'s':''} sur ${all} ont un emplacement.${placed<all?' Complétez les autres dans leur fiche (rubrique « Emplacement dans le magasin »).':''}</p></div>
+  <div class="panel"><h3>Articles par rayon</h3>${m.rayons.map(r=>{ const ps = S.products.filter(p=>locOf(p)&&p.loc.r===r.id).sort((a,b)=>(Number(a.loc.e)||0)-(Number(b.loc.e)||0)); return `<p class="small" style="margin:0 0 8px"><b>${esc(r.name)}</b> : ${ps.length?ps.map(p=>`${esc(p.name)}${p.loc.e?` <span class="muted">(ét. ${esc(p.loc.e)})</span>`:''}`).join(', '):'<span class="muted">aucun article</span>'}</p>`; }).join('')}</div>`:''}`; }
+const planRow = (r,i) => `<div class="row plan-row" data-i="${i}" style="align-items:flex-end;gap:8px"><div class="field"><label>Nom du rayon</label><input class="input" data-pl="name" maxlength="30" value="${esc(r.name||'')}" placeholder="ex. A, Boissons, Plomberie"></div>
+  <div class="field" style="max-width:150px"><label>Étagères</label><input class="input" data-pl="shelves" inputmode="numeric" value="${esc(r.shelves||5)}"></div><input type="hidden" data-pl="id" value="${esc(r.id||'')}">
+  <button class="btn ghost sm" data-a="planDel" data-v="${i}" aria-label="Retirer ce rayon" style="flex:0;margin-bottom:14px">×</button></div>`;
+function planRead(){ return [...document.querySelectorAll('.plan-row')].map((row,i)=>{ const g = k => row.querySelector(`[data-pl="${k}"]`).value.trim(); const name = g('name');
+  return name ? {id:g('id')||('r'+rnd(5)), name:name.slice(0,30), shelves:Math.min(20, Math.max(1, parseInt(g('shelves'))||1))} : null; }).filter(Boolean); }
+function locFields(p){ const rs = planCfg().rayons, l = p.loc||{};
+  return `<div class="panel" style="padding:14px;margin-bottom:14px"><h3 style="font-size:19px;margin-bottom:6px">📍 Emplacement dans le magasin</h3>
+    ${rs.length?'':'<p class="muted small" style="margin:0 0 8px">Décrivez d’abord vos rayons dans Gestion › Plan du magasin (sinon, tapez simplement le nom du rayon).</p>'}
+    <div class="row"><div class="field"><label for="pf-locr">Rayon</label>${rs.length?`<select class="input" id="pf-locr"><option value="">—</option>${rs.map(r=>`<option value="${esc(r.id)}" ${l.r===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select>`:`<input class="input" id="pf-locr" maxlength="30" value="${esc(l.r||'')}">`}</div>
+      <div class="field"><label for="pf-loce">Étagère</label><input class="input" id="pf-loce" inputmode="numeric" maxlength="4" value="${esc(l.e||'')}" placeholder="ex. 3"></div>
+      <div class="field"><label for="pf-locn">Niveau</label><select class="input" id="pf-locn"><option value="">—</option>${Object.entries(LEVELS).map(([k,t])=>`<option value="${k}" ${l.n===k?'selected':''}>${t}</option>`).join('')}</select></div></div></div>`; }
+function whereCard(p, v){ const l = locOf(p);
+  return `<div class="where-card"><div class="where-top">${p.image?`<img src="${esc(p.image)}" alt="">`:`<span style="font-size:44px">${esc(p.emoji||'📦')}</span>`}<div style="flex:1"><b class="where-n">${esc(p.name)}${v?' — '+esc(v.key):''}</b><div class="where-p">${fmt(v?vPrice(p,v.key):p.price)}</div>
+    <div class="small muted">${p.stock>0?`${p.stock} en stock`:'<span style="color:var(--danger)">Rupture</span>'}</div></div></div>
+    ${l?`<div class="where-loc">📍 ${esc(locText(p))}</div>${planSVG(l)}`:`<div class="where-loc muted">📍 Emplacement non renseigné : ouvrez la fiche du produit pour l’indiquer.</div>`}</div>`; }
+function planKiosk(){
+  $('#overlay').innerHTML = `<div class="kiosk" role="dialog" aria-modal="true" aria-label="Borne Où est-il"><button class="x vfeed-x" data-a="closeAll" aria-label="Fermer">×</button>
+    <div class="kiosk-in"><h2 style="margin:0 0 4px">🔎 Où est-il ?</h2><p class="muted" style="margin:0 0 14px">Scannez un article avec la douchette, ou tapez son nom.</p>
+    <div class="term-row" style="margin:0"><input class="input" id="kq" autocomplete="off" placeholder="Code-barres ou nom de l’article" style="font-size:20px"><button class="btn ghost" data-a="kioskCam">📷</button></div>
+    <div id="kres" style="margin-top:16px"></div></div></div>`;
+  const q = $('#kq'); q.focus();
+  const show = raw => { const v = String(raw||'').trim(); if(!v) return; const hit = findByCode(v);
+    if(hit){ beep(true); $('#kres').innerHTML = whereCard(hit.p, hit.v); return; }
+    const t = v.toLowerCase(), ps = S.products.filter(p=>!isPartner(p) && (p.name+' '+(p.sku||'')+' '+(p.category||'')).toLowerCase().includes(t)).slice(0,6);
+    if(ps.length===1){ $('#kres').innerHTML = whereCard(ps[0]); return; }
+    $('#kres').innerHTML = ps.length ? `<div class="kiosk-list">${ps.map(p=>`<button class="btn ghost" data-a="kioskPick" data-id="${p.id}" style="justify-content:space-between;width:100%"><span>${esc(p.name)}</span><span class="muted small">${esc(locText(p,true)||'—')}</span></button>`).join('')}</div>` : `<p class="muted">Aucun article trouvé pour « ${esc(v)} ».</p>`; beep(!!ps.length); };
+  q.onkeydown = e=>{ if(e.key==='Enter'){ e.preventDefault(); show(q.value); q.select(); } };
+  window._kioskShow = show; }
 
 /* ===================== Gestion › Sécurité : mon compte, équipe, journal, sauvegardes, surveillance ===================== */
 const SEC = {d:null, at:0, audit:null, bk:null, mon:null, setup:null, codes:null, busy:false};
@@ -2492,7 +2550,7 @@ function recvScan(raw){
   const hit = findByCode(code);
   if(!hit){ beep(false); return importByCode(code, {qty:1}); }
   const {p, v} = hit; if(hasVar(p) && !v){ beep(false); return toast('Scannez le code d’une variante (couleur, taille) : '+p.name); }
-  const k = p.id + (v ? '|'+v.key : ''); S.recv[k] = (S.recv[k]||0) + 1; beep(true); schedule();
+  const k = p.id + (v ? '|'+v.key : ''); S.recv[k] = (S.recv[k]||0) + 1; beep(true); schedule(); if(locOf(p)) toast('📍 À ranger : '+locText(p));
 }
 async function recvValidate(){
   const entries = Object.entries(S.recv).filter(([,q])=>q>0); if(!entries.length) return;
@@ -5059,7 +5117,7 @@ function paneStock(){
     + p.variants.map((v,vi)=>{ const k=p.id+'|'+v.key, c=hasInv(k)?Number(S.inv[k]):null, d=c===null?null:c-(v.stock||0); return `<tr><td style="padding-left:28px" class="small">↳ ${(v.vals||[]).map(x=>swatch(x)+' '+esc(x)).join(' / ')}</td><td></td><td style="text-align:right" class="small">${v.stock||0}</td>
       <td><input class="input" id="inv-${p.id}-${vi}" data-inv="${esc(k)}" inputmode="numeric" value="${c===null?'':c}" placeholder="${v.stock||0}" style="padding:6px 8px" aria-label="Stock compté pour ${esc(p.name)} ${esc(v.key)}"></td>
       <td style="text-align:right">${d===null?'':d===0?'<span class="pill ok">OK</span>':`<b class="${d>0?'amt-in':'amt-out'}">${d>0?'+':''}${d}</b>`}</td><td></td><td></td></tr>`; }).join('')
-  : (()=>{ const c=hasInv(p.id)?Number(S.inv[p.id]):null, d = c===null?null:c-p.stock; return `<tr><td><b>${esc(p.name)}</b><div class="muted small">${esc(p.sku||'')} · ${esc(p.category||'')}</div>${lotsLine(p)}</td>
+  : (()=>{ const c=hasInv(p.id)?Number(S.inv[p.id]):null, d = c===null?null:c-p.stock; return `<tr><td><b>${esc(p.name)}</b><div class="muted small">${esc(p.sku||'')} · ${esc(p.category||'')}${locOf(p)?' · 📍 '+esc(locText(p,true)):''}</div>${lotsLine(p)}</td>
     <td style="text-align:right">${costOf(p.id)?fmt(costOf(p.id)):'<span class="muted">—</span>'}</td><td style="text-align:right"><span class="pill ${p.stock<=0?'bad':p.stock<=(p.lowStock||5)?'warn':'ok'}">${stockTxt(p)}</span></td>
     <td><input class="input" id="inv-${p.id}" data-inv="${p.id}" inputmode="numeric" value="${c===null?'':c}" placeholder="${p.stock}" style="padding:6px 8px" aria-label="Stock compté pour ${esc(p.name)}"></td>
     <td style="text-align:right">${d===null?'':d===0?'<span class="pill ok">OK</span>':`<b class="${d>0?'amt-in':'amt-out'}">${d>0?'+':''}${d}</b>`}</td>
@@ -5696,7 +5754,7 @@ function paneTransport(){
   ${Object.keys(CITIES).map(k=>`<datalist id="tr-cities-${k}">${CITIES[k].map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join('')}
   <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" data-a="trAddCar">+ Ajouter une compagnie</button>${CARRIER_SUGG.some(([n])=>!list.some(c=>normCity(c.name)===normCity(n)))?'<button class="btn ghost" data-a="trSugg">📋 Ajouter des compagnies connues (à vérifier)</button>':''}<button class="btn primary" data-a="trSave">Enregistrer</button></div>`;
 }
-const TABS = [['dash','Tableau de bord'],['products','Produits'],['stock','Stock & inventaire'],['bundles','Lots'],['orders','Commandes'],['ds','Dropshipping'],['trends','Tendances'],['msgr','Messenger et Instagram'],['secu','Sécurité'],['promos','Codes promo'],['affiliates','Ambassadeurs'],['reviews','Avis clients'],['blog','Conseils (blog)'],['studio','Studio réseaux'],['audience','Clients & retargeting'],['pros','Clients pro'],['pub','Rentabilité pub'],['alerts','Alertes clients'],['carts','Assistant & paniers'],['company','Société'],['social','Calendrier réseaux'],['transport','Transport'],['payments','Paiements'],['team','Équipe']];
+const TABS = [['dash','Tableau de bord'],['products','Produits'],['stock','Stock & inventaire'],['bundles','Lots'],['orders','Commandes'],['ds','Dropshipping'],['trends','Tendances'],['plan','Plan du magasin'],['msgr','Messenger et Instagram'],['secu','Sécurité'],['promos','Codes promo'],['affiliates','Ambassadeurs'],['reviews','Avis clients'],['blog','Conseils (blog)'],['studio','Studio réseaux'],['audience','Clients & retargeting'],['pros','Clients pro'],['pub','Rentabilité pub'],['alerts','Alertes clients'],['carts','Assistant & paniers'],['company','Société'],['social','Calendrier réseaux'],['transport','Transport'],['payments','Paiements'],['team','Équipe']];
 /* --- Gestion › Conseils --- */
 function blogIdeas(){
   const city = S.settings.city||'Bamako', live = S.products.filter(p=>p.active!==false), cats = [...new Set(live.map(p=>p.category).filter(Boolean))];
@@ -5783,7 +5841,7 @@ function articleForm(a0){
 }
 function viewAdmin(){
   const pending = S.orders.filter(o=>o.status==='en_attente'||(o.status==='payee'&&!o.stockApplied)).length;
-  const panes = {dash:paneDash, products:paneProducts, stock:paneStock, bundles:paneBundles, orders:paneOrders, ds:paneDs, trends:paneTrends, msgr:paneMsgr, secu:paneSecu, promos:panePromos, affiliates:paneAffiliates, reviews:paneReviews, blog:paneBlog, studio:paneStudio, audience:paneAudience, pub:panePub, pros:panePros, company:paneCompany, social:paneSocial, transport:paneTransport, alerts:()=>watchersPanel()+(window.paneAlerts?window.paneAlerts():''), carts:()=>window.paneCarts?window.paneCarts():'', payments:panePayments, team:paneTeam};
+  const panes = {dash:paneDash, products:paneProducts, stock:paneStock, bundles:paneBundles, orders:paneOrders, ds:paneDs, trends:paneTrends, plan:panePlan, msgr:paneMsgr, secu:paneSecu, promos:panePromos, affiliates:paneAffiliates, reviews:paneReviews, blog:paneBlog, studio:paneStudio, audience:paneAudience, pub:panePub, pros:panePros, company:paneCompany, social:paneSocial, transport:paneTransport, alerts:()=>watchersPanel()+(window.paneAlerts?window.paneAlerts():''), carts:()=>window.paneCarts?window.paneCarts():'', payments:panePayments, team:paneTeam};
   return `<div class="admin"><nav class="side" aria-label="Gestion">${TABS.filter(([k])=>(!['alerts','carts'].includes(k)||isServer()) && (k!=='pub'||isGerant())).map(([k,l])=>`<button data-a="tab" data-v="${k}" ${S.tab===k?'aria-current="page"':''}>${l}${k==='orders'&&pending?`<span class="pill warn">${pending}</span>`:''}</button>`).join('')}</nav>
     <section>${panes[S.tab]()}</section></div>`;
 }
@@ -6014,6 +6072,7 @@ function productForm(p){
           <div class="field"><label for="pf-purl">Votre lien partenaire (affilié)</label><input class="input" id="pf-purl" value="${esc(isPartner(p)?p.partner.url:'')}" placeholder="https://amzn.to/… ou https://s.click.aliexpress.com/…"></div></div></details>
         <div class="row"><div class="field"><label for="pf-cat">Catégorie</label><input class="input" id="pf-cat" list="pf-cats" value="${esc(p.category)}"><datalist id="pf-cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
         <div class="field"><label for="pf-sku">SKU (référence interne)</label><input class="input" id="pf-sku" value="${esc(p.sku)}"></div></div>
+        ${locFields(p)}
         <div class="panel" style="padding:14px;margin-bottom:14px"><h3 style="font-size:19px;margin-bottom:6px">Code-barres et QR code</h3>
           <div class="row" style="align-items:flex-end"><div class="field" style="flex:2 1 220px"><label for="pf-bc">Code-barres (EAN-13 ou code du fabricant)</label><input class="input" id="pf-bc" inputmode="numeric" value="${esc(p.barcode||'')}" placeholder="${p.id?esc(makeEan(p.id)):'Créé automatiquement'}" style="font-family:monospace;letter-spacing:.06em"></div>
             <div class="field" style="flex:0 0 auto;display:flex;gap:6px"><button type="button" class="btn ghost sm" id="pf-bcscan">📷 Scanner</button><button type="button" class="btn ghost sm" id="pf-bcgen">Générer</button></div></div>
@@ -6214,7 +6273,7 @@ function productForm(p){
   $('#pf-save').onclick = async ()=>{
     const v = id=>$(id).value.trim();
     if($('#pf-pplat') && $('#pf-pplat').value && !/^https:\/\/\S+$/.test(v('#pf-purl'))){ $('#pf-err').textContent = 'Collez votre lien partenaire complet (il commence par https://).'; $('#pf-purl').focus(); return; }
-    const data = {name:v('#pf-name'), category:v('#pf-cat')||'Divers', sku:v('#pf-sku'), barcode:(v('#pf-bc').replace(/\s/g,'')||pCode({id:pid})), price:Number(v('#pf-price').replace(/\s/g,'')), comparePrice:Number(v('#pf-cmp').replace(/\s/g,''))||0,
+    const data = {name:v('#pf-name'), category:v('#pf-cat')||'Divers', sku:v('#pf-sku'), loc:($('#pf-locr')&&($('#pf-locr').value||v('#pf-loce'))) ? {r:$('#pf-locr').value.trim().slice(0,30), e:v('#pf-loce').slice(0,4), n:$('#pf-locn').value} : null, barcode:(v('#pf-bc').replace(/\s/g,'')||pCode({id:pid})), price:Number(v('#pf-price').replace(/\s/g,'')), comparePrice:Number(v('#pf-cmp').replace(/\s/g,''))||0,
       stock:Math.max(0,parseInt(v('#pf-stock'))||0), ...(()=>{ readVars(); const opts = readOpts(); const keys = new Set(); return vars.length && opts.length ? {options:opts, variants:vars.filter(x=>!keys.has(x.key) && keys.add(x.key)).map(x=>({key:x.key, vals:x.vals, stock:Math.max(0,Number(x.stock)||0), price:Number(x.price)>0?Number(x.price):'', sku:x.sku||'', barcode:x.barcode||makeEan(pid+'|'+x.key)}))} : {options:[], variants:[]}; })(), lowStock:Math.max(0,parseInt(v('#pf-low'))||0), emoji:v('#pf-emoji')||'📦', description:v('#pf-desc'),
       ...dsFormRead(p), condition:$('#pf-cond').value, conditionNote:$('#pf-cond').value==='neuf'?'':v('#pf-cnote'),
       ...(()=>{ const plat = $('#pf-pplat') ? $('#pf-pplat').value : '', u = $('#pf-purl') ? v('#pf-purl') : ''; if(!plat) return {partner:null};
@@ -7020,6 +7079,13 @@ document.addEventListener('click', async e=>{
       try{ await put('settings','main',s2); S.settings = s2; toast('Enregistré'); schedule(); }catch(e){ dbErr(e); } break; }
     case 'lang': { try{ localStorage.setItem('ffm-lang', langBm()?'fr':'bm'); }catch(e){} if(!langBm()) location.reload(); else schedule(); break; }
     case 'diaHow': diaHowModal(); break;
+    case 'planAdd': { const box = $('#plan-ed'); const cur = planRead(); const n = cur.length; box.insertAdjacentHTML('beforeend', planRow({id:'', name:String.fromCharCode(65+Math.min(25,n)), shelves:5}, n)); break; }
+    case 'planDel': { const row = document.querySelector(`.plan-row[data-i="${el.dataset.v}"]`); if(row) row.remove(); break; }
+    case 'planSave': { const rayons = planRead(); const s2 = structuredClone(S.settings); s2.storeMap = {rayons, updatedAt:Date.now()};
+      try{ await put('settings','main',s2); S.settings = s2; toast('🗺️ Plan enregistré'); schedule(); }catch(e){ dbErr(e); } break; }
+    case 'planKiosk': planKiosk(); break;
+    case 'kioskPick': { const p = S.products.find(x=>x.id===id); if(p) $('#kres').innerHTML = whereCard(p); break; }
+    case 'kioskCam': if(typeof openScanner==='function') openScanner(c=>{ setTimeout(()=>{ planKiosk(); $('#kq').value = c; window._kioskShow && _kioskShow(c); }, 50); return false; }); break;
     case 'perempOut': { const p = S.products.find(x=>x.id===id); if(!p) break; const lot = lotsLive(p).lots.find(l=>l.id===el.dataset.v); if(!lot) break;
       try{ await recordMove(p, p.stock - lot.live, 'sortie', `Périmé le ${new Date(lot.exp+'T00:00:00').toLocaleDateString('fr-FR')}`, {reason:'peremption'}); p.stock = Math.max(0, p.stock - lot.live);
         const lots = (p.lots||[]).filter(l=>l.id!==lot.id); await patch('products', p.id, {lots}); p.lots = lots; toast(`${lot.live} article${lot.live>1?'s':''} périmé${lot.live>1?'s':''} retiré${lot.live>1?'s':''} du stock`); schedule(); }catch(e){ dbErr(e); } break; }
