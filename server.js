@@ -2488,7 +2488,9 @@ app.get('/api/health', h(async (req, res) => {
 app.get('/api/admin/ai/test', requireStaff, requireManager, h(async (req, res) => {
   if (!env.ANTHROPIC_API_KEY) return res.json({ ok: false, reason: 'La variable ANTHROPIC_API_KEY est absente sur Render (Environment).' });
   try { const t = await askClaude('Réponds uniquement OK.', [{ role: 'user', content: 'Test' }], 10, 25000); res.json({ ok: true, model: aiModelOk, answer: t.slice(0, 40) }); }
-  catch (e) { res.json({ ok: false, reason: aiWhy(e), status: e.apiStatus || 0, detail: String(e.detail || '').slice(0, 300) }); }
+  catch (e) { const k = String(env.ANTHROPIC_API_KEY || ''), kt = k.trim();
+    const keyCheck = [`longueur ${kt.length} caractères (une clé complète en fait plus de 100)`, /^sk-ant-api\d\d-/.test(kt) ? 'commence bien par sk-ant-api' : 'ne commence PAS par sk-ant-api : ce n’est pas une clé d’API', /["'«»\s]/.test(kt) ? 'contient des guillemets ou des espaces : à retirer' : 'pas d’espace ni de guillemet'];
+    res.json({ ok: false, reason: aiWhy(e), status: e.apiStatus || 0, detail: String(e.detail || '').slice(0, 300), keyCheck }); }
 }));
 app.get('/api/admin/monitor', requireStaff, requireManager, (req, res) => res.json({ started: MON.started, uptime: Math.round(process.uptime()), mem: Math.round(process.memoryUsage().rss / 1e6), slow: MON.slow, errors: MON.errors, health: BASE_URL + '/api/health', failures: store.failCount ? store.failCount() : 0 }));
 
