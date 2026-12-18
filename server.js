@@ -2530,7 +2530,10 @@ const monAlert = (title, e) => { monPush('errors', { path: 'serveur', msg: Strin
 process.on('unhandledRejection', e => { console.error('Promesse rejetée :', e); monAlert('🚨 Erreur sur le serveur', e); });
 let lastFail = 0; setInterval(() => { const f = store.failCount ? store.failCount() : 0; if (f > lastFail) { monAlert('🚨 Écriture en base impossible', `${f - lastFail} enregistrement(s) n’ont pas pu être écrits dans Supabase.`); lastFail = f; } }, 60e3).unref();
 app.get('/api/health', h(async (req, res) => {
-  if (limited('health:' + req.ip, 60, 600e3)) throw httpErr(429, 'Trop de requêtes.');
+  /* Le contrôle de santé de Render vient du réseau interne (adresse privée) toutes les quelques secondes : jamais limité,
+     sinon Render croit le site en panne (code 429) et le redémarre. Les visiteurs extérieurs restent limités. */
+  const internal = /^(::ffff:)?(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|^::1$|^f[cd]/i.test(req.ip || '');
+  if (!internal && limited('health:' + req.ip, 60, 600e3)) throw httpErr(429, 'Trop de requêtes.');
   const t0 = Date.now(); let db = true; try { await store.ping(); } catch (e) { db = false; }
   res.status(db ? 200 : 503).json({ ok: db, db, ms: Date.now() - t0, uptime: Math.round(process.uptime()) });
 }));
