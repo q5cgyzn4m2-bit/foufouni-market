@@ -2068,7 +2068,7 @@ const TRENDS_SEED = [
 const trendsAll = () => { const own = (S.trends||[]).filter(t=>!t.deleted); const hidden = new Set((S.trends||[]).filter(t=>t.deleted).map(t=>t.id)); return [...own, ...TRENDS_SEED.filter(t=>!hidden.has(t.id) && !own.some(o=>o.id===t.id))]; };
 const trendLinked = t => S.products.find(p=>isDs(p) && p.ds.url && t.ali && p.ds.url===t.ali);
 function paneTrends(){ const l = trendsAll();
-  return `<div class="panel"><h3>🔥 Produits tendance et fournisseurs</h3><p class="muted small" style="margin-top:0">Idées repérées sur TikTok, Meta et Jumia, avec un fournisseur Alibaba (prix de gros, à commander en Chine) et, si disponible, l’équivalent aux États-Unis (Supraise, à l’unité). « Créer le produit » prépare une fiche en <b>précommande</b> avec le lien du fournisseur enregistré en privé : ajoutez vos photos et votre prix, puis enregistrez.</p>
+  return `<div class="panel"><h3>🔥 Produits tendance et fournisseurs</h3><p class="muted small" style="margin-top:0">Idées repérées sur TikTok, Meta et Jumia, avec un fournisseur Alibaba (prix de gros, à commander en Chine) et, si disponible, l’équivalent aux États-Unis (Supraise, à l’unité). « Créer le produit » prépare une fiche en <b>précommande</b> avec le lien du fournisseur enregistré en privé et ses photos reprises quand sa page est lisible : vérifiez, ajoutez votre prix, puis enregistrez.</p>
     <div class="fin-actions" style="margin:0 0 12px"><button class="btn primary sm" data-a="trendNew">+ Ajouter une idée (lien Alibaba, 1688, AliExpress…)</button></div>
     <div class="tbl-wrap"><table><thead><tr><th>Produit</th><th>Pourquoi</th><th>Fournisseurs</th><th></th></tr></thead><tbody>${l.map(t=>{ const lk = trendLinked(t);
       return `<tr><td><b>${esc(t.name)}</b><div class="muted small">${esc(t.category||'')}${t.src?' · '+esc(t.src):''}</div></td><td class="small">${esc(t.why||'')}</td>
@@ -2087,10 +2087,21 @@ function trendForm(){
     if(!name) return $('#tr-err').textContent = 'Indiquez le nom du produit.'; if(ali && !/^https:\/\//.test(ali)) return $('#tr-err').textContent = 'Le lien doit commencer par https://';
     const id = 'tu-'+rnd(8), doc = {id, name, ali, aliNote:$('#tr-p').value.trim(), category:$('#tr-c').value.trim(), why:$('#tr-w').value.trim(), src:'Ajout manuel', createdAt:Date.now()};
     try{ await put('trends', id, doc); S.trends = [doc, ...(S.trends||[])]; closeAll(); toast('Idée ajoutée'); schedule(); }catch(x){ dbErr(x); } }; }
-function trendMake(t){ const rate = 606, kg = Number(t.weight)||0.3;
-  productForm({name:t.name, category:t.category||'', description:'', ds:{mode:'import', supplierId:'', days:t.days||'3 à 5 semaines', deposit:30, url:t.ali||t.us||'', since:Date.now()}});
+/* « Créer le produit » : lit d'abord la page du fournisseur (Alibaba, puis l'équivalent aux États-Unis) pour reprendre ses photos et sa description */
+let trendBusy = false;
+async function trendMake(t){ const rate = 606, kg = Number(t.weight)||0.3; if(trendBusy) return; trendBusy = true;
+  const photos = []; let inf = null, from = '';
+  try{ if(isServer() && window.importFromUrl){ toast('Lecture de la page du fournisseur et récupération des photos…');
+      for(const link of [t.ali, t.us].filter(Boolean)){ try{ const r = await window.importFromUrl(link); if(!inf) inf = r;
+          for(const im of (r.images||[])){ if(photos.length>=8) break; try{ photos.push(await compress(await dataToFile(im))); }catch(e){} }
+          if(photos.length){ from = r.source||''; inf = r; break; } }catch(e){} } } }
+  finally{ trendBusy = false; }
+  inf = inf || {};
+  productForm({name:t.name, category:t.category||inf.category||'', description:inf.description||'', highlights:(inf.highlights||[]).join('\n'), specs:(inf.specs||[]).join('\n'),
+    image:photos[0]||'', newPhotos:photos.slice(1), emoji:'📦', ds:{mode:'import', supplierId:'', days:t.days||'3 à 5 semaines', deposit:30, url:t.ali||t.us||'', since:Date.now()}});
   setTimeout(()=>{ const c = $('#pf-cost'); if(c && !c.value && t.usPrice) c.placeholder = `Repère : ≈ ${plainFmt(Math.round(t.usPrice*rate + kg*10000))} FCFA rendu Bamako (achat USA)`;
-    toast('Fiche préparée en précommande : ajoutez photos et prix, puis enregistrez'); }, 120); }
+    toast(photos.length ? `Fiche préparée en précommande avec ${photos.length} photo(s) de ${from||'la page du fournisseur'} : vérifiez-les, ajoutez votre prix, puis enregistrez`
+      : 'Photos introuvables sur la page du fournisseur (site protégé) : ajoutez vos photos et votre prix, puis enregistrez'); }, 120); }
 
 /* ===================== Dates de péremption (lots) =====================
    Chaque réception peut porter une date de péremption. On suppose que la boutique vend d'abord ce qui périme le plus tôt :
