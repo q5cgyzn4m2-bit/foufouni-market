@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const path = require('path');
 const { createStore } = require('./store');
+const { createCdn, supabaseUrlFrom } = require('./cdn');
 const WP = require('./webpush');
 
 const env = process.env;
@@ -48,7 +49,25 @@ function buildDatabaseUrl() {
   problems.forEach(m => console.error('À corriger : ' + m));
   return u.toString();
 }
-const store = createStore({ connectionString: buildDatabaseUrl() });
+const DB_URL = buildDatabaseUrl();
+const store = createStore({ connectionString: DB_URL });
+/* Médias publics (vidéos, sons, photos) copiés dans Supabase Storage et servis par son CDN : économise la bande passante Render.
+   Activé quand SUPABASE_SERVICE_KEY est renseignée (clé « service_role » du projet). Les sauvegardes ne sont jamais copiées. */
+const cdn = createCdn({ url: supabaseUrlFrom({ SUPABASE_URL: env.SUPABASE_URL, DATABASE_URL: DB_URL }), key: env.SUPABASE_SERVICE_KEY || env.SUPABASE_SERVICE_ROLE_KEY });
+const PUBLIC_FILE = /^(v|sp)[a-z0-9]{6,30}$/;
+{ const save = store.files.save, del = store.files.del;
+  store.files.save = async (id, mime, buf) => { await save(id, mime, buf); if (PUBLIC_FILE.test(id)) cdn.put('m/' + id, buf, mime); };
+  store.files.del = async id => { await del(id); if (PUBLIC_FILE.test(id)) await cdn.del('m/' + id); }; }
+/* Au démarrage : copie dans Supabase Storage les médias qui n'y sont pas encore (un par un, sans les garder en mémoire) */
+async function cdnSync() {
+  if (!(await cdn.init())) return;
+  let n = 0;
+  for (const pre of ['v', 'sp']) for (const f of await store.files.list(pre)) {
+    if (!PUBLIC_FILE.test(f.id) || cdn.has('m/' + f.id)) continue;
+    const x = await store.files.read(f.id); if (x && await cdn.put('m/' + f.id, x.data, x.mime)) n++;
+  }
+  if (n) console.log(`Supabase Storage : ${n} média(s) copié(s).`);
+}
 const getDoc = (c, i) => store.get(c, i);
 const allDocs = c => store.all(c);
 const putDoc = (c, i, d) => store.put(c, i, d);
@@ -854,6 +873,7 @@ app.delete('/api/admin/video/:id', requireStaff, h(async (req, res) => {
 }));
 app.get('/media/:file', h(async (req, res) => {
   const id = String(req.params.file || '').replace(/\.\w+$/, ''); if (!/^(v|sp)[a-z0-9]{6,30}$/.test(id)) return res.status(404).end();
+  if (cdn.has('m/' + id)) return res.set('Cache-Control', 'public, max-age=86400').redirect(302, cdn.publicUrl('m/' + id));
   const f = await store.files.get(id); if (!f) return res.status(404).end();
   const size = f.data.length, range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
   res.set({ 'Content-Type': f.mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=604800, immutable' });
@@ -2925,19 +2945,30 @@ app.get('/sitemap.xml', (req, res) => {
 let sharp = null; try { sharp = require('sharp'); sharp.cache(false); sharp.concurrency(1); } catch (e) { console.warn('Optimisation des images indisponible :', e.message); }
 const IMGC = new Map(); let imgcBytes = 0;
 const imgV = (id, data) => crypto.createHash('md5').update(String(data).length + ':' + String(data).slice(-64)).digest('hex').slice(0, 10);
+/* Largeurs mises en ligne sur Supabase Storage (les autres restent servies par Render) */
+const CDN_W = new Set([0, 200, 230, 300, 400, 480, 600, 800, 1000, 1200, 1600]);
+const IMG_EXT = { 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'image/avif': 'avif' };
 async function sendImg(req, res, key, data, maxAge) {
   const m = /^data:(image\/[a-z+.-]+);base64,(.+)$/i.exec(data || ''); if (!m) return false;
   const w = Math.max(0, Math.min(1600, parseInt(req.query.w) || 0)), webp = /image\/webp/.test(req.get('accept') || ''), cache = req.query.v ? 'public, max-age=31536000, immutable' : `public, max-age=${maxAge}`;
-  if (sharp && w && !/svg|gif/.test(m[1])) {
+  /* Photo déjà sur Supabase Storage : simple redirection, le fichier ne passe plus par Render.
+     Le chemin contient l'empreinte de la photo : une nouvelle photo donne une nouvelle adresse. */
+  const resize = !!(sharp && w && !/svg|gif/.test(m[1])), ver = imgV(key, data);
+  const ext = resize ? (webp ? 'webp' : 'jpg') : IMG_EXT[m[1].toLowerCase()];
+  const ck = cdn.ready && ext && CDN_W.has(resize ? w : 0) ? `i/${String(key).replace(/[^A-Za-z0-9_-]/g, '_')}-${ver}-${resize ? w : 0}.${ext}` : '';
+  if (ck && cdn.has(ck)) { res.set({ 'Cache-Control': req.query.v === ver ? 'public, max-age=31536000, immutable' : 'public, max-age=3600', Vary: 'Accept' }); res.redirect(302, cdn.publicUrl(ck)); return true; }
+  if (resize) {
     const k = `${key}|${req.query.v || imgV(key, data)}|${w}|${webp ? 'w' : 'j'}`; let hit = IMGC.get(k);
     if (!hit) { try { const img = sharp(Buffer.from(m[2], 'base64'), { failOn: 'none' }).rotate().resize({ width: w, withoutEnlargement: true });
         const buf = webp ? await img.webp({ quality: 78 }).toBuffer() : await img.jpeg({ quality: 80, mozjpeg: true }).toBuffer();
         hit = { buf, type: webp ? 'image/webp' : 'image/jpeg' }; IMGC.set(k, hit); imgcBytes += buf.length;
         while (imgcBytes > 60e6 && IMGC.size) { const [k0, v0] = IMGC.entries().next().value; IMGC.delete(k0); imgcBytes -= v0.buf.length; } } catch (e) { hit = null; } }
     else { IMGC.delete(k); IMGC.set(k, hit); }
-    if (hit) { res.set({ 'Content-Type': hit.type, 'Cache-Control': cache, Vary: 'Accept' }).send(hit.buf); return true; }
+    if (hit) { if (ck) cdn.put(ck, hit.buf, hit.type); res.set({ 'Content-Type': hit.type, 'Cache-Control': cache, Vary: 'Accept' }).send(hit.buf); return true; }
   }
-  res.set({ 'Content-Type': m[1], 'Cache-Control': cache }).send(Buffer.from(m[2], 'base64')); return true;
+  const orig = Buffer.from(m[2], 'base64');
+  if (ck && !resize) cdn.put(ck, orig, m[1]);
+  res.set({ 'Content-Type': m[1], 'Cache-Control': cache }).send(orig); return true;
 }
 app.get('/img/p/:id', h(async (req, res) => {
   const p = validId(req.params.id) && getDoc('products', req.params.id);
@@ -2976,6 +3007,7 @@ store.init().then(ensureManager).then(migrateSecrets).then(() => app.listen(PORT
   console.log(`Paiements : Wave ${CONFIGURED.wave ? 'configuré' : 'non configuré'} · Orange Money ${CONFIGURED.orange ? 'configuré' : 'non configuré'}`);
   console.log(NTFY.topic ? `Notifications ntfy actives (sujet ${NTFY.topic.slice(0, 4)}…, panier abandonné après ${ABANDON_MIN} min)` : 'Notifications ntfy désactivées (variable NTFY_TOPIC absente)');
   if (!SECURE) console.warn('Attention : BASE_URL n’est pas en HTTPS. Les webhooks Wave et Orange l’exigent en production.');
+  setTimeout(() => cdnSync().catch(e => console.error('Supabase Storage :', e.message)), 5000);
 })).catch(e => {
   console.error('Impossible de se connecter à Supabase :', e.message);
   if (/password authentication failed/i.test(e.message)) {

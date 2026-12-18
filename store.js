@@ -53,6 +53,8 @@ function createStore({ pool, connectionString } = {}) {
       async save(id, mime, buf) { await q('INSERT INTO ffm_files (id, mime, size, data, created) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO UPDATE SET mime = EXCLUDED.mime, size = EXCLUDED.size, data = EXCLUDED.data', [id, mime, buf.length, buf, Date.now()]); fkeep(id, { mime, data: buf }); },
       async get(id) { if (fcache.has(id)) { const f = fcache.get(id); fcache.delete(id); fcache.set(id, f); return f; }
         const r = (await q('SELECT mime, data FROM ffm_files WHERE id = $1', [id])).rows[0]; if (!r) return null; const f = { mime: r.mime, data: r.data }; fkeep(id, f); return f; },
+      /* Lecture sans mise en cache (copie vers Supabase Storage) */
+      async read(id) { const r = (await q('SELECT mime, data FROM ffm_files WHERE id = $1', [id])).rows[0]; return r ? { mime: r.mime, data: r.data } : null; },
       async del(id) { const f = fcache.get(id); if (f) { fbytes -= f.data.length; fcache.delete(id); } await q('DELETE FROM ffm_files WHERE id = $1', [id]); },
       async list(prefix) { return (await q('SELECT id, size, created FROM ffm_files WHERE id LIKE $1 ORDER BY created DESC', [String(prefix).replace(/[%_]/g, '') + '%'])).rows.map(r => ({ id: r.id, size: Number(r.size), created: Number(r.created) })); },
       async usage() { const r = (await q('SELECT COUNT(*)::int AS n, COALESCE(SUM(size),0)::bigint AS b FROM ffm_files')).rows[0]; return { count: r.n, bytes: Number(r.b) }; }
