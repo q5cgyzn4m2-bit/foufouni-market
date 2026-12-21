@@ -1218,17 +1218,35 @@ async function socPermanent(c) {
   if (!c.appSecret || !c.pageToken) return { token: c.pageToken, permanent: false, why: 'sans clé secrète' };
   const app = await graph('app', { fields: 'id', access_token: c.pageToken }, 'GET');
   const ex = await graph('oauth/access_token', { grant_type: 'fb_exchange_token', client_id: String(app.id), client_secret: c.appSecret, fb_exchange_token: c.pageToken }, 'GET');
-  let tok = ex.access_token || c.pageToken;
-  try { const pg = await graph(String(c.pageId), { fields: 'access_token', access_token: tok }, 'GET'); if (pg && pg.access_token) tok = pg.access_token; } catch (e) {}
+  let tok = ex.access_token || c.pageToken, pageId = String(c.pageId || '');
+  let found = null; try { const pg = await graph(pageId, { fields: 'id,name,access_token', access_token: tok }, 'GET'); if (pg && pg.access_token) found = pg; } catch (e) {}
+  /* l'identifiant saisi n'est pas celui de la Page (profil, compte perso, Instagram…) : on retrouve la Page autorisée par le jeton */
+  if (!found) {
+    const PF = 'id,name,access_token', LT = tok; let pages = [];
+    try { pages = (await graph('me/accounts', { fields: PF, limit: '50', access_token: LT }, 'GET')).data || []; } catch (e) {}
+    if (!pages.length) try {
+      const biz = (await graph('me/businesses', { fields: 'id', limit: '25', access_token: LT }, 'GET')).data || [];
+      for (const b of biz) for (const edge of ['owned_pages', 'client_pages']) { try { pages.push(...((await graph(`${b.id}/${edge}`, { fields: PF, limit: '50', access_token: LT }, 'GET')).data || [])); } catch (e) {} }
+    } catch (e) {}
+    if (!pages.length) try {
+      const d = (await graph('debug_token', { input_token: LT, access_token: `${app.id}|${c.appSecret}` }, 'GET')).data || {};
+      const ids = [...new Set((d.granular_scopes || []).filter(g => /^pages_/.test(g.scope)).flatMap(g => g.target_ids || []))].slice(0, 20);
+      for (const pid of ids) { try { const pg = await graph(String(pid).replace(/\D/g, ''), { fields: PF, access_token: LT }, 'GET'); if (pg && pg.access_token) pages.push(pg); } catch (e) {} }
+    } catch (e) {}
+    pages = pages.filter((p, i, a) => p.access_token && a.findIndex(x => x.id === p.id) === i);
+    found = pages.find(p => p.id === pageId) || (pages.length === 1 ? pages[0] : pages.find(p => /fou/i.test(p.name || '')));
+    if (!found) throw Object.assign(httpErr(400, pages.length ? 'Plusieurs Pages trouvées (' + pages.map(p => p.name + ' : ' + p.id).join(', ') + '). Mettez dans « Identifiant de la Page » celui de foûfoûni-Market, puis Enregistrer et Connecter et vérifier.' : 'Aucune Page Facebook n’est autorisée par ce jeton. Régénérez-le et, dans la fenêtre Facebook, cliquez sur « Modifier l’accès » et cochez la Page foûfoûni-Market.'), { socPick: true });
+  }
+  tok = found.access_token; pageId = String(found.id);
   let expiresAt = null; try { const d = (await graph('debug_token', { input_token: tok, access_token: `${app.id}|${c.appSecret}` }, 'GET')).data || {}; expiresAt = d.expires_at === 0 ? 0 : (d.expires_at || null); } catch (e) {}
-  return { token: tok, permanent: expiresAt === 0, expiresAt };
+  return { token: tok, pageId, permanent: expiresAt === 0, expiresAt };
 }
 app.post('/api/admin/social/connect', requireStaff, requireManager, h(async (req, res) => {
   let c = socCfg(); if (!socReady(c)) throw httpErr(400, 'Renseignez d’abord l’identifiant de la Page et le jeton d’accès.');
   let perm = { permanent: false };
-  try { perm = await socPermanent(c); if (perm.token && perm.token !== c.pageToken) { c = { ...c, pageToken: perm.token }; socPut(c); } }
-  catch (e) { if (metaExpired(e)) throw httpErr(400, META_EXPIRED_MSG); perm = { permanent: false, why: e.message }; }
-  let me; try { me = await socGraph(`/${c.pageId}?fields=name,instagram_business_account{username}`); } catch (e) { if (metaExpired(e)) throw httpErr(400, META_EXPIRED_MSG); throw e; }
+  try { perm = await socPermanent(c); if ((perm.token && perm.token !== c.pageToken) || (perm.pageId && perm.pageId !== String(c.pageId))) { c = { ...c, pageToken: perm.token || c.pageToken, pageId: perm.pageId || c.pageId }; socPut(c); } }
+  catch (e) { if (metaExpired(e)) throw httpErr(400, META_EXPIRED_MSG); if (e.socPick) throw e; perm = { permanent: false, why: e.message }; }
+  let me; try { me = await socGraph(`/${c.pageId}?fields=name,instagram_business_account{username}`); } catch (e) { if (metaExpired(e)) throw httpErr(400, META_EXPIRED_MSG); if (/nonexisting field/i.test(e.message || '')) throw httpErr(400, 'L’identifiant « ' + c.pageId + ' » n’est pas celui d’une Page Facebook. Ajoutez la clé secrète de l’application (le site retrouvera alors la Page tout seul) ou mettez l’identifiant de la Page foûfoûni-Market (Page › À propos › Transparence de la Page).'); throw e; }
   let sub = false, subErr = ''; try { await socGraph(`/${c.pageId}/subscribed_apps?subscribed_fields=messages,messaging_postbacks`, 'POST'); sub = true; } catch (e) { subErr = e.message; }
   socPut({ ...c, pageName: me.name || '', igName: me.instagram_business_account?.username || '' });
   if (!perm.permanent) monPush('errors', { path: 'Messenger', msg: 'Jeton Meta non permanent : ' + (perm.why || (perm.expiresAt ? 'expire le ' + new Date(perm.expiresAt * 1000).toISOString().slice(0, 10) : 'durée inconnue')) });
