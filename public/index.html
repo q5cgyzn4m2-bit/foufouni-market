@@ -7208,7 +7208,7 @@ document.addEventListener('click', async e=>{
     case 'socOpen': socOpen(id); break;
     case 'socSave': case 'socConnect': { const msg = $('#sc-msg'); el.disabled = true;
       try{ await window.msgrApi('POST', '/config', {pageId:$('#sc-page').value, pageToken:$('#sc-tok').value, appSecret:$('#sc-sec').value, botOn:$('#sc-bot').checked, igOn:$('#sc-ig').checked, greeting:$('#sc-greet').value, extra:$('#sc-extra').value, maxDay:$('#sc-max').value});
-        if(a==='socConnect'){ const r = await window.msgrApi('POST', '/connect', {}); msg.style.color = r.subscribed?'var(--kola)':'var(--danger)'; msg.textContent = `✓ Page « ${r.page} »${r.instagram?' et Instagram @'+r.instagram:' (aucun compte Instagram relié à la Page)'} · ${r.subscribed?'abonnement aux messages activé':'abonnement impossible : '+r.subErr}`; }
+        if(a==='socConnect'){ const r = await window.msgrApi('POST', '/connect', {}); msg.style.color = r.subscribed?'var(--kola)':'var(--danger)'; msg.textContent = `✓ Page « ${r.page} »${r.instagram?' et Instagram @'+r.instagram:' (aucun compte Instagram relié à la Page)'} · ${r.subscribed?'abonnement aux messages activé':'abonnement impossible : '+r.subErr} · ${r.permanent?'🔒 jeton permanent (n’expire plus)':r.expiresAt?'⚠️ jeton valable jusqu’au '+new Date(r.expiresAt*1000).toLocaleDateString('fr-FR')+' : ajoutez la clé secrète de l’application pour le rendre permanent':'⚠️ jeton temporaire : ajoutez la clé secrète de l’application pour le rendre permanent'}`; }
         else { msg.style.color = 'var(--kola)'; msg.textContent = '✓ Réglages enregistrés'; }
         SOC.at = 0; await socLoad(true); }
       catch(e){ msg.style.color = 'var(--danger)'; msg.textContent = e.message; } el.disabled = false; break; }

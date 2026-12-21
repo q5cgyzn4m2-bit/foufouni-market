@@ -1210,12 +1210,29 @@ app.post('/api/admin/social/config', requireStaff, requireManager, express.json(
   socPut(next); audit(req.user, 'security', { what: 'Réglages Messenger et Instagram modifiés' }); res.json({ ok: true, verifyToken: next.verifyToken });
 }));
 /* Vérifie le jeton, récupère le nom de la Page et du compte Instagram, et abonne l'application aux messages de la Page */
+/* Jeton Meta : un jeton collé depuis l'Explorateur expire au bout d'une heure. Avec la clé secrète de l'application,
+   on l'échange contre un jeton longue durée, puis contre le jeton de la Page qui, lui, n'expire pas. */
+const metaExpired = e => /session has expired|expired|error validating access token|code 190/i.test(String(e && e.message || '')) || (e && e.code === 190);
+const META_EXPIRED_MSG = 'Le jeton d’accès Meta a expiré (les jetons de l’Explorateur ne durent qu’une heure). Générez-en un nouveau dans l’Explorateur de l’API Graph (Generate Access Token), collez-le à la place de l’ancien, gardez la clé secrète, puis cliquez sur « Enregistrer » et « Connecter et vérifier » : le site le rendra permanent tout seul.';
+async function socPermanent(c) {
+  if (!c.appSecret || !c.pageToken) return { token: c.pageToken, permanent: false, why: 'sans clé secrète' };
+  const app = await graph('app', { fields: 'id', access_token: c.pageToken }, 'GET');
+  const ex = await graph('oauth/access_token', { grant_type: 'fb_exchange_token', client_id: String(app.id), client_secret: c.appSecret, fb_exchange_token: c.pageToken }, 'GET');
+  let tok = ex.access_token || c.pageToken;
+  try { const pg = await graph(String(c.pageId), { fields: 'access_token', access_token: tok }, 'GET'); if (pg && pg.access_token) tok = pg.access_token; } catch (e) {}
+  let expiresAt = null; try { const d = (await graph('debug_token', { input_token: tok, access_token: `${app.id}|${c.appSecret}` }, 'GET')).data || {}; expiresAt = d.expires_at === 0 ? 0 : (d.expires_at || null); } catch (e) {}
+  return { token: tok, permanent: expiresAt === 0, expiresAt };
+}
 app.post('/api/admin/social/connect', requireStaff, requireManager, h(async (req, res) => {
-  const c = socCfg(); if (!socReady(c)) throw httpErr(400, 'Renseignez d’abord l’identifiant de la Page et le jeton d’accès.');
-  const me = await socGraph(`/${c.pageId}?fields=name,instagram_business_account{username}`);
+  let c = socCfg(); if (!socReady(c)) throw httpErr(400, 'Renseignez d’abord l’identifiant de la Page et le jeton d’accès.');
+  let perm = { permanent: false };
+  try { perm = await socPermanent(c); if (perm.token && perm.token !== c.pageToken) { c = { ...c, pageToken: perm.token }; socPut(c); } }
+  catch (e) { if (metaExpired(e)) throw httpErr(400, META_EXPIRED_MSG); perm = { permanent: false, why: e.message }; }
+  let me; try { me = await socGraph(`/${c.pageId}?fields=name,instagram_business_account{username}`); } catch (e) { if (metaExpired(e)) throw httpErr(400, META_EXPIRED_MSG); throw e; }
   let sub = false, subErr = ''; try { await socGraph(`/${c.pageId}/subscribed_apps?subscribed_fields=messages,messaging_postbacks`, 'POST'); sub = true; } catch (e) { subErr = e.message; }
   socPut({ ...c, pageName: me.name || '', igName: me.instagram_business_account?.username || '' });
-  res.json({ page: me.name || '', instagram: me.instagram_business_account?.username || '', subscribed: sub, subErr });
+  if (!perm.permanent) monPush('errors', { path: 'Messenger', msg: 'Jeton Meta non permanent : ' + (perm.why || (perm.expiresAt ? 'expire le ' + new Date(perm.expiresAt * 1000).toISOString().slice(0, 10) : 'durée inconnue')) });
+  res.json({ page: me.name || '', instagram: me.instagram_business_account?.username || '', subscribed: sub, subErr, permanent: !!perm.permanent, expiresAt: perm.expiresAt || null });
 }));
 app.get('/api/admin/social/conv/:id', requireStaff, h((req, res) => {
   const id = String(req.params.id), x = /^(fb|ig)-[0-9A-Za-z_-]{1,50}$/.test(id) && getDoc('social-convs', id); if (!x) throw httpErr(404, 'Conversation introuvable.');
