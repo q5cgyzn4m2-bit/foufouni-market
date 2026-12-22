@@ -3024,6 +3024,84 @@ app.get('/img/pi/:id', h(async (req, res) => {
   const d = validId(req.params.id) && getDoc('product-images', req.params.id);
   if (!d || !(await sendImg(req, res, 'pi:' + req.params.id, d.data, 86400))) res.status(404).end();
 }));
+/* ===================== Catalogue PDF (fiches produits avec photo et prix) ===================== */
+let PDFDocument = null; try { PDFDocument = require('pdfkit'); } catch (e) { console.warn('Catalogue PDF indisponible :', e.message); }
+const fcfa = n => Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' FCFA';
+const pdfTxt = s => String(s ?? '').normalize('NFC').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/\u202F|\u00A0/g, ' ').replace(/[^\x20-\x7E\u00A0-\u00FF\u0152\u0153\u20AC\n]/g, '').replace(/[ \t]+/g, ' ').trim();
+async function pdfImg(data, w) {
+  const m = /^data:image\/[a-z+.-]+;base64,(.+)$/i.exec(data || ''); if (!m || !sharp) return null;
+  try { return await sharp(Buffer.from(m[1], 'base64'), { failOn: 'none' }).rotate().resize({ width: w, height: w, fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 78 }).toBuffer(); } catch (e) { return null; }
+}
+function catalogProducts(q, staff) {
+  let ps = allDocs('products').filter(p => p.name && !isPartnerS(p) && (staff ? true : p.active !== false));
+  if (!staff || q.ids === undefined || q.ids === '') ps = ps.filter(p => p.active !== false);
+  if (q.ids) { const ids = String(q.ids).split(',').map(s => s.trim()).filter(Boolean).slice(0, 400), o = new Map(ids.map((id, i) => [id, i])); ps = ps.filter(p => o.has(p.id)).sort((a, b) => o.get(a.id) - o.get(b.id)); }
+  if (q.cat) ps = ps.filter(p => (p.category || '') === String(q.cat));
+  if (q.stock === '1') ps = ps.filter(p => !(Number(p.stock) <= 0));
+  if (!q.ids) ps.sort((a, b) => String(a.category || '').localeCompare(String(b.category || ''), 'fr') || String(a.name).localeCompare(String(b.name), 'fr'));
+  return ps.slice(0, 400);
+}
+async function buildCatalogPdf(res, q, staff) {
+  const s = settings(), ps = catalogProducts(q, staff), layout = q.layout === 'fiche' ? 'fiche' : 'grid', showPrice = q.prices !== '0', showDesc = q.desc !== '0', pro = staff && q.pro === '1';
+  const GOLD = '#B8913F', INK = '#1E1A14', MUTED = '#6E665A', LINE = '#E7DFD0';
+  const doc = new PDFDocument({ size: 'A4', margin: 36, bufferPages: true, info: { Title: pdfTxt(`${s.shopName} - Catalogue`), Author: pdfTxt(s.shopName) } });
+  const name = `catalogue-${String(s.shopName || 'boutique').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase()}${q.cat ? '-' + String(q.cat).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').toLowerCase() : ''}.pdf`;
+  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `${q.dl === '1' ? 'attachment' : 'inline'}; filename="${name}"`, 'Cache-Control': 'no-store' });
+  doc.pipe(res);
+  const W = doc.page.width, H = doc.page.height, M = 36, wa = String(s.whatsapp || s.phone || '').replace(/\D/g, ''), waFull = wa ? (wa.length === 8 ? '223' + wa : wa) : '';
+  const title = pdfTxt(q.title || (q.cat ? q.cat : 'Catalogue')), date = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Bamako' });
+  /* couverture */
+  doc.rect(0, 0, W, H).fill('#15110C');
+  doc.rect(M, M, W - 2 * M, H - 2 * M).lineWidth(1).stroke(GOLD);
+  const nm = pdfTxt(s.shopName || 'Boutique'), cut = Math.max(1, nm.search(/[-\s]/) > 0 ? nm.search(/[-\s]/) : nm.length);
+  doc.font('Helvetica-Bold').fontSize(44); const w1 = doc.widthOfString(nm.slice(0, cut)), w2 = doc.widthOfString(nm.slice(cut)), x0 = (W - w1 - w2) / 2;
+  doc.fillColor('#E3C27E').text(nm.slice(0, cut), x0, H * 0.32, { lineBreak: false }); doc.fillColor('#FFFFFF').text(nm.slice(cut), x0 + w1, H * 0.32, { lineBreak: false });
+  doc.moveTo(W / 2 - 60, H * 0.32 + 64).lineTo(W / 2 + 60, H * 0.32 + 64).lineWidth(1.5).stroke(GOLD);
+  doc.font('Helvetica').fontSize(26).fillColor('#FFFFFF').text(title, M, H * 0.32 + 84, { width: W - 2 * M, align: 'center' });
+  doc.fontSize(12).fillColor('#CFC4AE').text(`${ps.length} article${ps.length > 1 ? 's' : ''} · ${date}${pro ? ' · Tarifs professionnels' : ''}`, M, doc.y + 12, { width: W - 2 * M, align: 'center' });
+  const contact = [s.phone && `Tél. ${s.phone}`, wa && `WhatsApp ${s.whatsapp || s.phone}`, BASE_URL.replace(/^https?:\/\//, '')].filter(Boolean).map(pdfTxt).join('   ·   ');
+  doc.fontSize(11).fillColor('#E3C27E').text(contact, M, H - 130, { width: W - 2 * M, align: 'center', link: BASE_URL });
+  if (s.city) doc.fontSize(10).fillColor('#A99E88').text(pdfTxt(`${s.city} · Livraison et paiement à la réception`), M, H - 108, { width: W - 2 * M, align: 'center' });
+  doc.fontSize(8.5).fillColor('#857A66').text('Prix en francs CFA, susceptibles d’évoluer selon les stocks.'.replace('’', "'"), M, H - 82, { width: W - 2 * M, align: 'center' });
+  /* fiches */
+  const priceOf = p => pro && Number(p.proPrice) > 0 ? Number(p.proPrice) : Number(p.price) || 0;
+  const orderLink = p => waFull ? `https://wa.me/${waFull}?text=${encodeURIComponent(`Bonjour, je souhaite commander : ${p.name}${p.sku || p.code ? ' (réf. ' + (p.sku || p.code) + ')' : ''}`)}` : `${BASE_URL}${productPath(p)}`;
+  const card = async (p, x, y, w, h, big) => {
+    doc.roundedRect(x, y, w, h, 8).lineWidth(0.8).stroke(LINE);
+    const ih = big ? h * 0.55 : h * 0.56, img = await pdfImg(p.image, big ? 1000 : 560);
+    if (img) { try { doc.image(img, x + 8, y + 8, { fit: [w - 16, ih - 8], align: 'center', valign: 'center' }); } catch (e) {} }
+    else doc.font('Helvetica').fontSize(11).fillColor('#B5AB98').text('Photo à venir', x, y + ih / 2 - 6, { width: w, align: 'center' });
+    let ty = y + ih + 8; const tw = w - 20, tx = x + 10;
+    if (p.category) { doc.font('Helvetica').fontSize(big ? 10 : 7.5).fillColor(GOLD).text(pdfTxt(p.category).toUpperCase(), tx, ty, { width: tw, characterSpacing: 0.8, lineBreak: false, ellipsis: true }); ty += big ? 15 : 11; }
+    doc.font('Helvetica-Bold').fontSize(big ? 20 : 11.5).fillColor(INK).text(pdfTxt(p.name), tx, ty, { width: tw, height: big ? 52 : 30, ellipsis: true }); ty = doc.y + (big ? 6 : 3);
+    const ref = p.sku || p.code || p.ref; if (ref) { doc.font('Helvetica').fontSize(big ? 9.5 : 7.5).fillColor(MUTED).text(pdfTxt(`Réf. ${ref}`), tx, ty, { width: tw, lineBreak: false }); ty += big ? 14 : 10; }
+    const bottom = y + h - (big ? 64 : 34);
+    if (showDesc && p.description && bottom - ty > 14) doc.font('Helvetica').fontSize(big ? 11 : 8).fillColor(MUTED).text(pdfTxt(p.description).replace(/\n+/g, ' '), tx, ty, { width: tw, height: bottom - ty, ellipsis: true, lineGap: big ? 2 : 0.5 });
+    if (showPrice) { const pr = priceOf(p), old = !pro && Number(p.comparePrice) > pr ? Number(p.comparePrice) : 0;
+      doc.font('Helvetica-Bold').fontSize(big ? 26 : 14).fillColor(GOLD).text(fcfa(pr), tx, y + h - (big ? 58 : 30), { lineBreak: false });
+      if (old) { const px = tx + doc.widthOfString(fcfa(pr)) + 8, py = y + h - (big ? 50 : 26); doc.font('Helvetica').fontSize(big ? 13 : 8.5).fillColor('#9A917F'); const ow = doc.widthOfString(fcfa(old)); doc.text(fcfa(old), px, py, { lineBreak: false }); doc.moveTo(px, py + (big ? 4.6 : 3.1)).lineTo(px + ow, py + (big ? 4.6 : 3.1)).lineWidth(0.8).stroke('#9A917F');
+        const pct = Math.round((1 - pr / old) * 100); if (pct >= 5) { doc.roundedRect(x + w - (big ? 74 : 46), y + 12, big ? 62 : 38, big ? 24 : 16, 8).fill('#C8402E'); doc.font('Helvetica-Bold').fontSize(big ? 12 : 8.5).fillColor('#FFFFFF').text(`-${pct}%`, x + w - (big ? 74 : 46), y + (big ? 18 : 16), { width: big ? 62 : 38, align: 'center', lineBreak: false }); } }
+      if (Number(p.stock) <= 0) doc.font('Helvetica').fontSize(big ? 10 : 7.5).fillColor('#C8402E').text('Sur commande', x + w - (big ? 120 : 70), y + h - (big ? 50 : 26), { width: big ? 110 : 62, align: 'right', lineBreak: false }); }
+    const lk = orderLink(p); doc.link(x, y, w, h, lk);
+    if (big) { doc.roundedRect(tx, y + h - 26, 170, 20, 10).fill('#25D366'); doc.font('Helvetica-Bold').fontSize(10).fillColor('#FFFFFF').text(waFull ? 'Commander sur WhatsApp' : 'Commander en ligne', tx, y + h - 20, { width: 170, align: 'center', lineBreak: false }); }
+  };
+  if (!ps.length) { doc.addPage(); doc.font('Helvetica').fontSize(14).fillColor(INK).text('Aucun article ne correspond à cette sélection.', M, 120, { width: W - 2 * M, align: 'center' }); }
+  else if (layout === 'fiche') { for (const p of ps) { doc.addPage(); await card(p, M, M + 10, W - 2 * M, H - 2 * M - 40, true); } }
+  else { const cols = 2, rows = 3, gap = 14, cw = (W - 2 * M - gap) / cols, top = M + 22, chh = (H - top - M - 26 - gap * (rows - 1)) / rows;
+    let lastCat = null;
+    for (let i = 0; i < ps.length; i++) { const k = i % (cols * rows); if (k === 0) { doc.addPage(); lastCat = null; }
+      const p = ps[i], cx = M + (k % cols) * (cw + gap), cy = top + Math.floor(k / cols) * (chh + gap);
+      if (k === 0) { doc.font('Helvetica-Bold').fontSize(10).fillColor(GOLD).text(pdfTxt(q.cat || (p.category ? p.category : title)).toUpperCase(), M, M, { characterSpacing: 1.2, lineBreak: false }); }
+      await card(p, cx, cy, cw, chh, false); } }
+  /* pied de page */
+  const range = doc.bufferedPageRange();
+  for (let i = 1; i < range.count; i++) { doc.switchToPage(range.start + i); doc.page.margins.bottom = 0; doc.font('Helvetica').fontSize(8).fillColor('#9A917F').text(`${nm}  ·  ${contact}  ·  page ${i} / ${range.count - 1}`, M, H - M + 6, { width: W - 2 * M, align: 'center', lineBreak: false }); }
+  doc.end();
+}
+app.get('/api/admin/catalog.pdf', requireStaff, h(async (req, res) => { if (!PDFDocument) return res.status(503).json({ error: 'Module PDF absent sur le serveur.' }); await buildCatalogPdf(res, req.query, true); }));
+/* lien public toujours à jour : /catalogue.pdf (tout), /catalogue.pdf?cat=Cuisine (une catégorie) */
+app.get('/catalogue.pdf', h(async (req, res) => { if (!PDFDocument) return res.status(503).send('Catalogue indisponible'); const q = { cat: req.query.cat ? String(req.query.cat).slice(0, 80) : '', layout: req.query.layout, prices: req.query.prices, desc: req.query.desc, stock: req.query.stock, dl: req.query.dl }; await buildCatalogPdf(res, q, false); }));
+
 /* Flux catalogue lu automatiquement par Facebook (Meta Commerce Manager) */
 app.get('/catalogue.csv', (req, res) => {
   const s = settings();
