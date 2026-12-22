@@ -62,6 +62,7 @@ h1,h2,h3{font-family:var(--f-d); font-weight:600; line-height:1.1; margin:0; let
 .bn{display:inline-block; white-space:nowrap}
 .hero-mark{font:800 clamp(40px,7.5vw,104px)/1 var(--f-d); letter-spacing:-.01em; color:#E3C27E; margin:0 0 10px; white-space:nowrap; text-shadow:1px 1px 0 #C9A45E,2px 2px 0 #B48C45,3px 3px 0 #9C7636,4px 4px 0 #835F28,5px 5px 0 #6B4B1E,6px 6px 0 #4E3614,8px 12px 18px rgba(0,0,0,.55)}
 .hero-mark span{display:inline-block}
+.hero-mark .hm-w{color:#F7F2E8; text-shadow:1px 1px 0 #D9D2C4,2px 2px 0 #BDB3A1,3px 3px 0 #9C7636,4px 4px 0 #835F28,5px 5px 0 #6B4B1E,6px 6px 0 #4E3614,8px 12px 18px rgba(0,0,0,.55)}
 body.mo-on .hero-mark{animation:hmIn .9s cubic-bezier(.2,.8,.2,1.2) both}
 body.mo-on .hero-mark span{animation:hmWave 5s ease-in-out infinite; animation-delay:calc(var(--i) * .07s + 1.2s)}
 @keyframes hmIn{from{opacity:0; transform:translateY(26px) scale(.92)}}
@@ -81,7 +82,8 @@ body.mo-on .wa-fab::after{animation-delay:1.2s}
 @media (prefers-reduced-motion:reduce){ .hero-mark,.hero-mark span,#main.mo-page,.card .thumb img,.wa-fab::before,.wa-fab::after{animation:none!important} }
 .bn-flip span{display:inline-block; transform-origin:50% 60%}
 body.mo-on .bn-flip span{animation:bnFlip 7s cubic-bezier(.5,0,.3,1) infinite; animation-delay:calc(var(--i) * .07s + 1s)}
-@keyframes bnFlip{0%,14%,100%{transform:none} 4%{transform:translateY(-5px) rotateX(180deg); color:#E3C27E} 9%{transform:translateY(0) rotateX(360deg); color:#E3C27E}}
+.bn-g{color:#E3C27E} .bn-flip span.bn-g{--fc:#FFFFFF}
+@keyframes bnFlip{0%,14%,100%{transform:none} 4%{transform:translateY(-5px) rotateX(180deg); color:var(--fc,#E3C27E)} 9%{transform:translateY(0) rotateX(360deg); color:var(--fc,#E3C27E)}}
 .bn-scroll{max-width:min(46vw,260px); overflow:hidden; vertical-align:bottom; -webkit-mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent); mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
 .bn-track{display:inline-flex}
 .bn-track i{font-style:normal; padding-right:1.6em}
@@ -2265,12 +2267,15 @@ function motionAfter(){ const main = document.getElementById('main'); if(!main) 
     el.style.setProperty('--d', (Math.min(n,7)%4)*70+'ms'); el.classList.add('mo'); moIO.observe(el); }); }
 /* Motion design, niveau 2 : héros animé, bandeau défilant, titres soulignés, reflets réguliers, éclats au panier */
 /* Nom de la boutique animé dans l'en-tête : lettres qui pivotent l'une après l'autre (flip) ou nom qui défile (scroll) */
-function brandName(){ const n = String(S.settings.shopName||''), m = S.settings.brandAnim || 'flip';
-  if(m==='off') return `<b>${esc(n)}</b>`;
-  if(m==='scroll') return `<b class="bn bn-scroll" aria-label="${esc(n)}"><span class="bn-track" aria-hidden="true"><i>${esc(n)}</i><i>${esc(n)}</i></span></b>`;
-  return `<b class="bn bn-flip" aria-label="${esc(n)}">${[...n].map((c,i)=>`<span aria-hidden="true" style="--i:${i}">${c===' '?'&nbsp;':esc(c)}</span>`).join('')}</b>`; }
+/* première partie du nom en doré (foûfoûni), le reste en blanc (-Market) */
+const bnCut = n => { const i = n.search(/[-\s]/); return i > 0 ? i : n.length; };
+const bnTwo = n => { const k = bnCut(n); return `<span class="bn-g">${esc(n.slice(0,k))}</span>${esc(n.slice(k))}`; };
+function brandName(){ const n = String(S.settings.shopName||''), m = S.settings.brandAnim || 'flip', k = bnCut(n);
+  if(m==='off') return `<b>${bnTwo(n)}</b>`;
+  if(m==='scroll') return `<b class="bn bn-scroll" aria-label="${esc(n)}"><span class="bn-track" aria-hidden="true"><i>${bnTwo(n)}</i><i>${bnTwo(n)}</i></span></b>`;
+  return `<b class="bn bn-flip" aria-label="${esc(n)}">${[...n].map((c,i)=>`<span aria-hidden="true" class="${i<k?'bn-g':''}" style="--i:${i}">${c===' '?'&nbsp;':esc(c)}</span>`).join('')}</b>`; }
 function heroMark(){ const n = String(S.settings.shopName||''); if(S.settings.heroMark===false || !n) return '';
-  return `<div class="hero-mark" aria-hidden="true">${[...n].map((c,i)=>`<span style="--i:${i}">${c===' '?'&nbsp;':esc(c)}</span>`).join('')}</div>`; }
+  const k = bnCut(n); return `<div class="hero-mark" aria-hidden="true">${[...n].map((c,i)=>`<span class="${i<k?'':'hm-w'}" style="--i:${i}">${c===' '?'&nbsp;':esc(c)}</span>`).join('')}</div>`; }
 function waFab(){ const w = typeof shopWa==='function' && shopWa(); if(!w || S.settings.waFab===false || !['shop','blog','article','about','bundle'].includes(S.view)) return '';
   return `<a class="wa-fab" target="_blank" rel="noopener" href="https://wa.me/${w}?text=${encodeURIComponent('Bonjour '+(S.settings.shopName||'')+' 👋')}" aria-label="Nous écrire sur WhatsApp">${WA_ICON}</a>`; }
 function moTicker(){ const st = S.settings, items = ['💵 Paiement à la livraison', '🚚 Livraison à '+(st.city||'Bamako')+' et dans les régions', '🛡️ Garantie sur nos articles', '⚡ Une offre du jour chaque jour', '🎁 Bons cadeaux disponibles', '🆕 Nouveautés chaque semaine', '💬 Conseil sur WhatsApp'];
