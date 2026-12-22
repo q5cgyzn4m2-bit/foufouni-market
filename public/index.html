@@ -60,6 +60,32 @@ h1,h2,h3{font-family:var(--f-d); font-weight:600; line-height:1.1; margin:0; let
 .mark{width:40px; height:40px; background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20512%20512%22%20width%3D%22512%22%20height%3D%22512%22%3E%3Cg%20transform%3D%22translate%280.0%200.0%29%20scale%281.00000%29%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22Sg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23E3C27E%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23B98D45%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%20%3Crect%20x%3D%22106%22%20y%3D%22106%22%20width%3D%22300%22%20height%3D%22300%22%20rx%3D%2246%22%20transform%3D%22rotate%2845%20256%20256%29%22%20fill%3D%22url%28%23Sg%29%22%2F%3E%20%3Cpath%20d%3D%22M234%20372%20V206%20Q234%20156%20284%20156%20H316%22%20fill%3D%22none%22%20stroke%3D%22%2314110D%22%20stroke-width%3D%2240%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3Cpath%20d%3D%22M190%20262%20L212%20242%20L234%20262%20L256%20242%20L278%20262%20L300%20242%22%20fill%3D%22none%22%20stroke%3D%22%2314110D%22%20stroke-width%3D%2218%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3Cg%20fill%3D%22%2314110D%22%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%22320%22%20r%3D%2212%22%2F%3E%3Crect%20x%3D%22290%22%20y%3D%22352%22%20width%3D%2220%22%20height%3D%2220%22%2F%3E%3C%2Fg%3E%3C%2Fg%3E%3C%2Fsvg%3E") center/contain no-repeat; flex:none}
 .brand b{font:700 25px/1 var(--f-d); letter-spacing:.01em}
 .bn{display:inline-block; white-space:nowrap}
+.fx-cv{position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; z-index:25}
+.fx-deco{position:absolute; left:0; right:0; top:100%; height:0; pointer-events:none; z-index:2}
+.fx-wire{position:absolute; left:0; top:-3px; width:100%; height:14px}
+.fx-row{position:absolute; left:0; right:0; top:0; display:flex; justify-content:space-around}
+.fx-bulb{width:9px; height:14px; margin-top:4px; border-radius:50% 50% 45% 45%; background:var(--c); box-shadow:0 0 10px 3px var(--c); animation:fxBlink 1.4s ease-in-out infinite; animation-delay:var(--d)}
+.fx-bulb::before{content:''; display:block; width:5px; height:4px; margin:-4px auto 0; background:#2d3b2d; border-radius:1px}
+@keyframes fxBlink{50%{opacity:.25; box-shadow:0 0 2px 0 var(--c)}}
+.fx-lan{justify-content:space-evenly}
+.fx-lantern{position:relative; width:2px; height:var(--h); background:#c9a45e; transform-origin:top center; animation:fxSwing 3.2s ease-in-out infinite alternate; animation-delay:var(--d)}
+.fx-lantern b{position:absolute; left:50%; top:100%; width:16px; height:24px; transform:translateX(-50%); border-radius:6px 6px 8px 8px; background:radial-gradient(circle at 50% 55%,#fff6d0 0 25%,var(--c) 60%); box-shadow:0 0 16px 4px color-mix(in srgb,var(--c) 70%,transparent); border-top:4px solid #8a6a2f}
+.fx-lantern b::after{content:''; position:absolute; left:50%; bottom:-5px; width:6px; height:5px; transform:translateX(-50%); background:#8a6a2f; border-radius:0 0 3px 3px}
+@keyframes fxSwing{from{transform:rotate(-7deg)} to{transform:rotate(7deg)}}
+.fx-moon{position:absolute; right:12px; top:8px; font-size:26px; color:#FFE9A8; text-shadow:0 0 14px #FFE9A8; animation:fxGlow 3s ease-in-out infinite}
+@keyframes fxGlow{50%{opacity:.6}}
+.fx-flag{width:0; height:0; margin-top:3px; border-left:9px solid transparent; border-right:9px solid transparent; border-top:16px solid var(--c); transform-origin:top center; animation:fxFlap 1.6s ease-in-out infinite alternate; animation-delay:var(--d); filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
+@keyframes fxFlap{from{transform:rotate(-8deg) skewX(4deg)} to{transform:rotate(8deg) skewX(-4deg)}}
+.fx-dot{width:6px; height:6px; margin-top:4px; border-radius:50%; background:#FFE9A8; box-shadow:0 0 8px 3px #E3C27E; animation:fxBlink 2s ease-in-out infinite; animation-delay:var(--d); --c:#E3C27E}
+.fx-hrt{color:#ff4d6d; font-style:normal; font-size:13px; margin-top:2px; animation:fxBeat 1.2s ease-in-out infinite; animation-delay:var(--d)}
+@keyframes fxBeat{30%{transform:scale(1.35)} 60%{transform:scale(1)}}
+.fx-bf{position:absolute; left:0; right:0; top:0; height:26px; overflow:hidden; background:#000; border-bottom:1px solid #ff2bd6; box-shadow:0 4px 18px rgba(255,43,214,.35)}
+.fx-bf-track{display:inline-flex; gap:22px; white-space:nowrap; padding:4px 0; animation:bnScroll 14s linear infinite; font:800 13px/18px system-ui,sans-serif; letter-spacing:.12em}
+.fx-bf-track span{color:#fff; text-shadow:0 0 6px #ff2bd6,0 0 12px #ff2bd6; animation:fxNeon 2.6s infinite}
+.fx-bf-track em{font-style:normal; color:#ffd400}
+@keyframes fxNeon{0%,18%,22%,60%,100%{opacity:1} 20%,62%{opacity:.35}}
+body.fx-bfmode .hero{box-shadow:inset 0 0 0 1px #ff2bd6, 0 0 30px rgba(255,43,214,.18)}
+@media (prefers-reduced-motion:reduce){.fx-deco *{animation:none!important}}
 .hero-mark{font:800 clamp(40px,7.5vw,104px)/1 var(--f-d); letter-spacing:-.01em; color:#E3C27E; margin:0 0 10px; white-space:nowrap; text-shadow:1px 1px 0 #C9A45E,2px 2px 0 #B48C45,3px 3px 0 #9C7636,4px 4px 0 #835F28,5px 5px 0 #6B4B1E,6px 6px 0 #4E3614,8px 12px 18px rgba(0,0,0,.55)}
 .hero-mark span{display:inline-block}
 .hero-mark .hm-w{color:#F7F2E8; text-shadow:1px 1px 0 #D9D2C4,2px 2px 0 #BDB3A1,3px 3px 0 #9C7636,4px 4px 0 #835F28,5px 5px 0 #6B4B1E,6px 6px 0 #4E3614,8px 12px 18px rgba(0,0,0,.55)}
@@ -1979,9 +2005,11 @@ const SEASONS = {
   maouloud:{t:'Bonne fête de Maouloud', s:'Habits, parfums et cadeaux pour la fête.', e:'✨', kw:/habit|boubou|parfum|encens|cadeau|lampe/i},
   fetes:{t:'Joyeuses fêtes de fin d’année', s:'Les cadeaux qui font plaisir, livrés à temps.', e:'🎁', kw:/cadeau|jouet|montre|parfum|écouteur|enceinte|téléphone|lampe|bijou/i},
   valentin:{t:'Saint-Valentin', s:'Faites plaisir à la personne que vous aimez.', e:'❤️', kw:/parfum|bijou|montre|cadeau|fleur|sac/i},
+  blackfriday:{t:'BLACK FRIDAY', s:'Prix cassés sur une sélection d’articles, stocks limités.', e:'🖤', kw:/./},
+  independance:{t:'Bonne fête de l’Indépendance !', s:'Le 22 septembre, fêtons le Mali avec des offres spéciales.', e:'🇲🇱', kw:/habit|boubou|drapeau|cadeau|enceinte|téléviseur|tv/i},
   rentree:{t:'C’est la rentrée !', s:'Sacs, cahiers, lampes et tout pour réussir l’année.', e:'🎒', kw:/sac|cahier|stylo|cartable|lampe|calculat|uniforme|chaussure|bouteille/i}};
 const SEASON_DATES = [['korite','2027-03-05','2027-03-12'],['korite','2028-02-22','2028-02-29'],['tabaski','2027-05-01','2027-05-19'],['tabaski','2028-04-20','2028-05-08'],['ramadan','2027-02-01','2027-03-04'],['ramadan','2028-01-20','2028-02-21'],
-  ['maouloud','2027-08-04','2027-08-16'],['maouloud','2028-07-23','2028-08-04'],['valentin','02-06','02-14'],['fetes','12-08','01-02'],['rentree','09-15','10-10']];
+  ['maouloud','2027-08-04','2027-08-16'],['maouloud','2028-07-23','2028-08-04'],['blackfriday','2026-11-20','2026-11-30'],['blackfriday','2027-11-19','2027-11-29'],['blackfriday','2028-11-17','2028-11-27'],['valentin','02-06','02-14'],['fetes','12-08','01-02'],['independance','09-17','09-23'],['rentree','09-24','10-10']];
 const seasonCfg = () => S.settings.season || {mode:S.settings.seasonMode, title:S.settings.seasonTitle, sub:S.settings.seasonSub, picks:S.settings.seasonPicks||[]};
 function seasonKey(){ const c = seasonCfg(), mode = c.mode || 'auto'; if(mode==='off') return ''; if(SEASONS[mode]) return mode;
   const d = new Date(), iso = d.toISOString().slice(0,10), md = iso.slice(5);
@@ -1998,7 +2026,79 @@ function seasonAdminPanel(){ const c = seasonCfg(), cur = seasonKey();
       <div class="field"><label for="se-t">Titre personnalisé (facultatif)</label><input class="input" id="se-t" maxlength="80" value="${esc(c.title||'')}"></div></div>
     <div class="field"><label for="se-s">Sous-titre personnalisé (facultatif)</label><input class="input" id="se-s" maxlength="160" value="${esc(c.sub||'')}"></div>
     <div class="field"><label for="se-p">Produits mis en avant (sinon choisis automatiquement)</label><select class="input" id="se-p" multiple size="6">${S.products.filter(p=>p.active!==false).map(p=>`<option value="${p.id}" ${(c.picks||[]).includes(p.id)?'selected':''}>${esc(p.name)}</option>`).join('')}</select><span class="muted small">Maintenez Ctrl (ordinateur) ou touchez plusieurs articles.</span></div>
+    <label style="display:flex;gap:8px;align-items:center;margin:4px 0 12px"><input type="checkbox" id="se-fx" ${S.settings.seasonFx!==false?'checked':''}> Décor animé sur la boutique${cur&&FX[cur]?` <span class="muted small">(en ce moment : ${esc(FX[cur].label)})</span>`:''}</label>
     <button class="btn primary sm" data-a="seasonSave">Enregistrer</button></div>`; }
+
+/* ===================== Décor animé des fêtes (guirlande, lanternes, fanions, neige, étoiles, cœurs, confettis, feux d'artifice) ===================== */
+const FX = {
+  fetes:{deco:'bulbs', parts:['snow'], burst:true, label:'Guirlande lumineuse, neige et étincelles'},
+  ramadan:{deco:'lanterns', parts:['stars'], label:'Lanternes qui se balancent et étoiles'},
+  korite:{deco:'lanterns', parts:['stars','gold'], burst:true, label:'Lanternes, étoiles et feux d’artifice dorés'},
+  tabaski:{deco:'flags', parts:['gold'], label:'Fanions aux couleurs du Mali et paillettes dorées'},
+  maouloud:{deco:'lights', parts:['stars'], label:'Petites lumières et étoiles scintillantes'},
+  blackfriday:{deco:'bf', parts:['tags'], label:'Bandeau Black Friday néon et étiquettes de prix'},
+  valentin:{deco:'hearts', parts:['hearts'], label:'Cœurs qui montent'},
+  independance:{deco:'flags', parts:['confetti'], burst:true, label:'Fanions verts, jaunes et rouges et feux d’artifice'},
+  rentree:{deco:'', parts:['school'], label:'Fournitures qui tombent doucement'}};
+const fxOn = () => { const k = seasonKey(); return k && FX[k] && S.settings.seasonFx !== false && motionOk() && !['admin','pos','kiosk'].includes(S.view) ? k : ''; };
+function fxDecoHtml(k){ const d = FX[k].deco, n = Math.max(12, Math.round(innerWidth/42));
+  if(d==='bulbs'){ const cols = ['#ff3b3b','#ffd93b','#3bff6e','#3bb4ff','#ff8a3b','#c13bff'];
+    return `<svg class="fx-wire" viewBox="0 0 ${n*40} 14" preserveAspectRatio="none" aria-hidden="true"><path d="${Array.from({length:n},(_,i)=>`M${i*40} 2 Q${i*40+20} 16 ${i*40+40} 2`).join(' ')}" fill="none" stroke="#1f3b1f" stroke-width="2"/></svg>
+      <div class="fx-row">${Array.from({length:n},(_,i)=>`<i class="fx-bulb" style="--c:${cols[i%cols.length]};--d:${(i%4)*.35}s"></i>`).join('')}</div>`; }
+  if(d==='lanterns'){ const m = Math.max(4, Math.round(innerWidth/150));
+    return `<div class="fx-row fx-lan">${Array.from({length:m},(_,i)=>`<span class="fx-lantern" style="--h:${[34,58,44,70,40,62][i%6]}px;--d:${(i%3)*.6}s;--c:${['#E3C27E','#2fbf71','#E3C27E','#d9534f'][i%4]}"><b></b></span>`).join('')}<span class="fx-moon">☾</span></div>`; }
+  if(d==='flags'){ const cols = ['#14B53A','#FCD116','#CE1126'];
+    return `<svg class="fx-wire" viewBox="0 0 ${n*40} 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3 ${Array.from({length:n},(_,i)=>`Q${i*40+20} 9 ${i*40+40} 3`).join(' ')}" fill="none" stroke="#c9b28a" stroke-width="1.5"/></svg>
+      <div class="fx-row">${Array.from({length:n},(_,i)=>`<i class="fx-flag" style="--c:${cols[i%3]};--d:${(i%5)*.25}s"></i>`).join('')}</div>`; }
+  if(d==='lights') return `<div class="fx-row">${Array.from({length:n},(_,i)=>`<i class="fx-dot" style="--d:${(i*.37)%2}s"></i>`).join('')}</div>`;
+  if(d==='bf') return `<div class="fx-bf"><div class="fx-bf-track">${Array(2).fill(`<span>BLACK FRIDAY</span><em>jusqu’à -50 %</em><span>BLACK FRIDAY</span><em>prix cassés</em><span>BLACK FRIDAY</span><em>stocks limités</em>`).join('')}</div></div>`;
+  if(d==='hearts') return `<div class="fx-row">${Array.from({length:Math.round(n/2)},(_,i)=>`<i class="fx-hrt" style="--d:${(i%4)*.4}s">❤</i>`).join('')}</div>`;
+  return ''; }
+let fxState = null;
+function fxApply(){ const k = fxOn(), top = document.querySelector('header.top');
+  if(!k){ if(fxState){ cancelAnimationFrame(fxState.raf); fxState.cv.remove(); top && top.querySelector('.fx-deco')?.remove(); document.body.classList.remove('fx-bfmode'); fxState = null; } return; }
+  if(fxState && fxState.k === k){ if(top && !top.querySelector('.fx-deco')) fxDecoMount(top, k); return; }
+  if(fxState){ cancelAnimationFrame(fxState.raf); fxState.cv.remove(); top && top.querySelector('.fx-deco')?.remove(); }
+  if(top) fxDecoMount(top, k); document.body.classList.toggle('fx-bfmode', k==='blackfriday');
+  const cv = document.createElement('canvas'); cv.className = 'fx-cv'; cv.setAttribute('aria-hidden','true'); document.body.appendChild(cv);
+  fxState = {k, cv, ctx: cv.getContext('2d'), ps: [], bursts: [], raf: 0, last: 0, nextBurst: performance.now()+2500};
+  fxResize(); fxSeed(); fxState.raf = requestAnimationFrame(fxLoop); }
+function fxDecoMount(top, k){ const h = fxDecoHtml(k); if(!h) return; const d = document.createElement('div'); d.className = 'fx-deco fxd-'+FX[k].deco; d.setAttribute('aria-hidden','true'); d.innerHTML = h; top.appendChild(d); }
+function fxResize(){ if(!fxState) return; const dpr = Math.min(2, devicePixelRatio||1); fxState.dpr = dpr; fxState.cv.width = innerWidth*dpr; fxState.cv.height = innerHeight*dpr; }
+addEventListener('resize', ()=>{ fxResize(); const t = document.querySelector('header.top .fx-deco'); if(t && fxState){ t.remove(); fxDecoMount(document.querySelector('header.top'), fxState.k); } });
+const FXR = (a,b) => a + Math.random()*(b-a);
+function fxNew(kind, init){ const W = innerWidth, H = innerHeight, p = {kind, x:FXR(0,W), y: init ? FXR(0,H) : -20, r:0, vr:FXR(-1,1), t:FXR(0,6.28)};
+  if(kind==='snow'){ p.s = FXR(1.2,3.4); p.vy = FXR(18,45); p.vx = FXR(-8,8); p.a = FXR(.45,.9); }
+  else if(kind==='stars'){ p.y = FXR(0,H*.85); p.s = FXR(1.5,3.2); p.vy = 0; p.vx = 0; p.tw = FXR(1,2.6); p.c = Math.random()<.6?'#FFE9A8':'#FFFFFF'; }
+  else if(kind==='gold'){ p.s = FXR(1.5,3.5); p.vy = FXR(20,50); p.vx = FXR(-10,10); p.c = ['#E3C27E','#FFD86B','#FFF1C1'][Math.floor(FXR(0,3))]; }
+  else if(kind==='confetti'){ p.s = FXR(4,8); p.vy = FXR(40,80); p.vx = FXR(-20,20); p.c = ['#14B53A','#FCD116','#CE1126','#FFFFFF'][Math.floor(FXR(0,4))]; p.vr = FXR(-4,4); }
+  else if(kind==='hearts'){ p.y = init ? FXR(0,H) : H+20; p.s = FXR(10,20); p.vy = -FXR(20,45); p.vx = FXR(-6,6); p.c = ['#ff4d6d','#ff8fa3','#E3C27E'][Math.floor(FXR(0,3))]; }
+  else if(kind==='tags'){ p.s = FXR(11,16); p.vy = FXR(30,60); p.vx = FXR(-8,8); p.txt = ['-50%','-30%','%','PROMO','-20%'][Math.floor(FXR(0,5))]; p.vr = FXR(-1.2,1.2); }
+  else if(kind==='school'){ p.s = FXR(14,20); p.vy = FXR(22,40); p.vx = FXR(-6,6); p.txt = ['✏️','📚','📐','🎒','✂️'][Math.floor(FXR(0,5))]; }
+  return p; }
+function fxSeed(){ const W = innerWidth, dens = {snow:W/9, stars:W/14, gold:W/22, confetti:W/16, hearts:W/45, tags:W/65, school:W/50};
+  fxState.ps = []; FX[fxState.k].parts.forEach(kd=>{ for(let i=0;i<Math.min(70, Math.round(dens[kd]||20));i++) fxState.ps.push(fxNew(kd, true)); }); }
+function fxBurst(){ const W = innerWidth, H = innerHeight, x = FXR(W*.15,W*.85), y = FXR(H*.15,H*.5), cols = fxState.k==='independance'?['#14B53A','#FCD116','#CE1126']:fxState.k==='korite'?['#E3C27E','#FFF1C1','#2fbf71']:['#ff3b3b','#ffd93b','#3bb4ff','#E3C27E','#ffffff'];
+  const c = cols[Math.floor(FXR(0,cols.length))], n = 34; for(let i=0;i<n;i++){ const a = i/n*6.283, v = FXR(70,150); fxState.bursts.push({x, y, vx:Math.cos(a)*v, vy:Math.sin(a)*v, life:1, c}); } }
+function fxLoop(now){ const st = fxState; if(!st) return; st.raf = requestAnimationFrame(fxLoop);
+  if(document.hidden){ st.last = now; return; } const dt = Math.min(.05, (now-(st.last||now))/1000); st.last = now;
+  const {ctx, dpr} = st, W = innerWidth, H = innerHeight; ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+  for(let i=0;i<st.ps.length;i++){ let p = st.ps[i]; p.t += dt; p.x += (p.vx + Math.sin(p.t*1.3)*10)*dt*(p.kind==='stars'?0:1); p.y += p.vy*dt; p.r += p.vr*dt;
+    if(p.y > H+30 || p.y < -40 || p.x < -30 || p.x > W+30){ st.ps[i] = p = fxNew(p.kind, false); }
+    ctx.save(); ctx.translate(p.x, p.y);
+    if(p.kind==='snow'){ ctx.globalAlpha = p.a; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0,0,p.s,0,6.283); ctx.fill(); }
+    else if(p.kind==='stars'){ const a = .25 + .75*Math.abs(Math.sin(p.t*p.tw)); ctx.globalAlpha = a; ctx.fillStyle = p.c; const r = p.s*2.2, q = p.s*.45; ctx.beginPath(); ctx.moveTo(0,-r); ctx.quadraticCurveTo(q,-q,r,0); ctx.quadraticCurveTo(q,q,0,r); ctx.quadraticCurveTo(-q,q,-r,0); ctx.quadraticCurveTo(-q,-q,0,-r); ctx.fill(); }
+    else if(p.kind==='gold'){ ctx.globalAlpha = .5+.5*Math.abs(Math.sin(p.t*3)); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(0,0,p.s,0,6.283); ctx.fill(); }
+    else if(p.kind==='confetti'){ ctx.rotate(p.r); ctx.scale(1, Math.cos(p.t*4)); ctx.fillStyle = p.c; ctx.fillRect(-p.s/2,-p.s/4,p.s,p.s/2); }
+    else if(p.kind==='hearts'){ ctx.globalAlpha = Math.min(1, (H-p.y)/120, p.y/160); ctx.fillStyle = p.c; ctx.font = `${p.s}px serif`; ctx.textAlign = 'center'; ctx.fillText('❤', 0, 0); }
+    else if(p.kind==='tags'){ ctx.rotate(p.r*.3); ctx.font = `800 ${p.s}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = Math.sin(p.t*5)>0?'#ffd400':'#ff2bd6'; ctx.globalAlpha = .5; ctx.fillText(p.txt, 0, 0); }
+    else if(p.kind==='school'){ ctx.rotate(p.r*.4); ctx.globalAlpha = .7; ctx.font = `${p.s}px serif`; ctx.fillText(p.txt, 0, 0); }
+    ctx.restore(); }
+  if(FX[st.k].burst && now > st.nextBurst){ fxBurst(); st.nextBurst = now + FXR(3500, 7000); }
+  st.bursts = st.bursts.filter(b=>{ b.life -= dt*.8; b.x += b.vx*dt; b.y += b.vy*dt; b.vy += 60*dt; b.vx *= .985; if(b.life<=0) return false;
+    ctx.globalAlpha = b.life; ctx.fillStyle = b.c; ctx.beginPath(); ctx.arc(b.x, b.y, 2.2, 0, 6.283); ctx.fill(); return true; });
+  ctx.globalAlpha = 1; }
+document.addEventListener('pointerdown', e=>{ if(!fxState || !FX[fxState.k].burst || e.pointerType==='mouse') return; if(e.target.closest && e.target.closest('[data-a="add"],[data-a="addCart"],.btn.primary')){ const cols = ['#E3C27E','#ff3b3b','#3bb4ff','#ffd93b']; for(let i=0;i<22;i++){ const a = i/22*6.283, v = FXR(60,120); fxState.bursts.push({x:e.clientX, y:e.clientY, vx:Math.cos(a)*v, vy:Math.sin(a)*v, life:.8, c:cols[i%4]}); } } }, {passive:true});
 
 /* ===================== Diaspora : commander pour un proche au Mali ===================== */
 const EUR_RATE = 655.957;
@@ -2259,7 +2359,7 @@ function planKiosk(){
 const motionOk = () => { try{ if(matchMedia('(prefers-reduced-motion: reduce)').matches) return false; }catch(e){}
   if(window.ffmLowData && ffmLowData()) return false; return S.settings.motionOn !== false && S.view!=='admin' && S.view!=='pos'; };
 const MO_SEEN = new Set(); let moIO = null, moView = '';
-function motionAfter(){ const main = document.getElementById('main'); if(!main) return; document.body.classList.toggle('mo-on', motionOk());
+function motionAfter(){ const main = document.getElementById('main'); if(!main) return; document.body.classList.toggle('mo-on', motionOk()); try{ fxApply(); }catch(e){}
   { let f = document.getElementById('wa-fab-h'); if(!f){ f = document.createElement('div'); f.id = 'wa-fab-h'; document.body.appendChild(f); } const h = waFab(); if(f.innerHTML !== h) f.innerHTML = h; }
   { const k = S.view+'|'+(S.pid||'')+'|'+(S.aid||''); if(window._moView !== k){ const first = window._moView === undefined; window._moView = k; if(!first && motionOk()){ main.classList.remove('mo-page'); void main.offsetWidth; main.classList.add('mo-page'); } } } if(!motionOk()) return; moSplitTitle(); moTilt();
   if(moView !== S.view+'|'+(S.pid||'')+'|'+(S.cat||'')){ moView = S.view+'|'+(S.pid||'')+'|'+(S.cat||''); main.classList.remove('mo-view'); void main.offsetWidth; main.classList.add('mo-view'); }
@@ -7225,7 +7325,7 @@ document.addEventListener('click', async e=>{
       const s2 = structuredClone(S.settings); s2.deal = {pid, price:pr, endsAt:end, startsAt:Date.now(), label:$('#dl-lb').value.trim().slice(0,40)};
       try{ await put('settings','main',s2); S.settings = s2; toast('⚡ Offre du jour lancée'); schedule(); }catch(e){ dbErr(e); } break; }
     case 'dealStop': { const s2 = structuredClone(S.settings); s2.deal = null; try{ await put('settings','main',s2); S.settings = s2; toast('Offre arrêtée'); schedule(); }catch(e){ dbErr(e); } break; }
-    case 'seasonSave': { const s2 = structuredClone(S.settings); s2.seasonMode = $('#se-m').value; s2.seasonTitle = $('#se-t').value.trim(); s2.seasonSub = $('#se-s').value.trim(); s2.seasonPicks = [...$('#se-p').selectedOptions].map(o=>o.value).slice(0,12);
+    case 'seasonSave': { const s2 = structuredClone(S.settings); s2.seasonMode = $('#se-m').value; s2.seasonTitle = $('#se-t').value.trim(); s2.seasonSub = $('#se-s').value.trim(); s2.seasonPicks = [...$('#se-p').selectedOptions].map(o=>o.value).slice(0,12); s2.seasonFx = $('#se-fx').checked;
       try{ await put('settings','main',s2); S.settings = {...s2, season:{mode:s2.seasonMode, title:s2.seasonTitle, sub:s2.seasonSub, picks:s2.seasonPicks}}; toast('Thème de saison enregistré'); schedule(); }catch(e){ dbErr(e); } break; }
     case 'bmSave': { const s2 = structuredClone(S.settings); s2.bmDict = $('#bm-dict').value.slice(0,8000); s2.bmOn = $('#bm-on').checked; s2.giftCardsOn = $('#gc-on').checked; s2.diaOn = $('#dia-on').checked; s2.motionOn = $('#mo-on').checked; s2.brandAnim = ($('#bn-anim')||{}).value||'flip'; s2.heroMark = $('#hm-on').checked; s2.waFab = $('#waf-on').checked;
       try{ await put('settings','main',s2); S.settings = s2; toast('Enregistré'); schedule(); }catch(e){ dbErr(e); } break; }
