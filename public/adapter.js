@@ -514,7 +514,7 @@
     S.isGerant = !!(me && me.role === 'Gérant'); S.myRole = me ? me.role : '';
     const cart = document.querySelector('#topbar [data-a="cart"]');
     const b = document.createElement('button'); b.className = 'btn ghost sm'; b.dataset.srv = me ? 'logout' : 'login';
-    b.textContent = me ? 'Déconnexion' : 'Espace équipe'; cart.before(b);
+    if (me) { b.setAttribute('aria-label', 'Déconnexion'); b.title = 'Déconnexion'; b.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg><span class="t">Déconnexion</span>'; } else b.textContent = 'Espace équipe'; cart.before(b);
   };
   function loginModal() {
     $('#overlay').innerHTML = `<div class="scrim" data-a="closeAll"><div class="modal" role="dialog" aria-modal="true" aria-label="Connexion équipe">

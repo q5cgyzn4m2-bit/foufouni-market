@@ -880,6 +880,10 @@ button.gp{cursor:pointer}
 .side{position:sticky; top:calc(84px + env(safe-area-inset-top,0px)); display:flex; flex-direction:column; gap:2px}
 .side button{border:0; background:none; text-align:left; padding:10px 14px; border-radius:var(--r-s); font-weight:600; color:var(--muted); display:flex; justify-content:space-between; align-items:center}
 .side button[aria-current="page"]{background:var(--surface); color:var(--ink); box-shadow:inset 3px 0 0 var(--saffron)}
+.side-groups{display:none}
+.side-g{display:flex; flex-direction:column; gap:2px}
+.side-g+.side-g{margin-top:10px; padding-top:10px; border-top:1px solid var(--line)}
+.side-gl{font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); padding:2px 14px 4px; opacity:.8}
 .panel{background:var(--surface); border:1px solid var(--line); border-radius:var(--r-m); padding:20px}
 .panel+.panel{margin-top:18px}
 .panel h3{font-size:18px; margin-bottom:12px}
@@ -1040,7 +1044,14 @@ tr.click:hover td{background:var(--surface-2)}
 .ud .btn{flex:none}
 @media (max-width:980px){
   .admin{grid-template-columns:1fr}
-  .side{position:static; flex-direction:row; overflow-x:auto; scrollbar-width:none; gap:4px}
+  .side{position:static; flex-direction:column; gap:8px; min-width:0}
+  .side-groups{display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding-bottom:2px}
+  .side-groups::-webkit-scrollbar,.side-g::-webkit-scrollbar{display:none}
+  .side-groups button{flex:none; white-space:nowrap; border:1px solid var(--line); border-radius:999px; padding:8px 14px; font-size:14px; gap:6px}
+  .side-groups button[aria-selected="true"]{background:var(--saffron,#E3C27E); color:#1b1408; border-color:transparent}
+  .side-g{display:none}
+  .side-g[data-cur]{display:flex; flex-direction:row; overflow-x:auto; scrollbar-width:none; gap:4px; margin:0; padding:0; border:0}
+  .side-gl{display:none}
   .side button{flex:none; white-space:nowrap}
   .side button[aria-current="page"]{box-shadow:inset 0 -3px 0 var(--saffron)}
   .pos{grid-template-columns:1fr}
@@ -1062,6 +1073,38 @@ tr.click:hover td{background:var(--surface-2)}
   .alert{flex-wrap:wrap}
   img,video,iframe{max-width:100%}
 }
+/* Garde-fous anti-débordement */
+html,body{max-width:100%; overflow-x:clip}
+body{overflow-wrap:break-word}
+main,section,.panel,.card,.modal,.drawer{min-width:0}
+[class*="grid"]>*,.row>*,.admin>*,.hero>*{min-width:0}
+.btn{max-width:100%}
+.btn.wrap-ok,.panel .btn{white-space:normal; text-align:center}
+img,video,canvas,svg,iframe{max-width:100%}
+.panel table{max-width:100%}
+.tbl-wrap,.panel .table-scroll{overflow-x:auto; -webkit-overflow-scrolling:touch}
+input,select,textarea{max-width:100%; min-width:0}
+@media (min-width:761px) and (max-width:1180px){
+  .top-in{flex-wrap:wrap; row-gap:10px}
+  .who{display:none}
+  .search{flex:1 1 220px; min-width:0}
+  .modes button{padding:7px 11px}
+}
+@media (max-width:1180px){ .top-in [data-srv="logout"] .t{display:none} .top-in [data-srv="logout"]{padding:8px 10px} }
+@media (max-width:760px){
+  .panel table{display:block; overflow-x:auto; -webkit-overflow-scrolling:touch}
+  body .shop-foot{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .top-in{gap:8px}
+  .top-in .icon-btn,.top-in [data-srv="logout"]{width:38px; height:38px; padding:0; display:grid; place-items:center; border-radius:11px; flex:none}
+  .brand .bn-wrap{min-width:0; overflow:hidden}
+  .brand small{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+}
+@media (max-width:760px){ body .brand b{font-size:clamp(17px,5.2vw,22px)} .brand .mark{flex:none} }
+@media (max-width:1400px){ .who{display:none} }
+@media (max-width:370px){ .top-in{padding:8px 10px; gap:6px} .brand{gap:6px; flex:1 1 0} .brand .mark{width:30px; height:30px} body .brand b{font-size:15px} .brand small{font-size:10px} .top-in .icon-btn,.top-in [data-srv="logout"]{width:34px; height:34px} }
+.search{min-width:180px}
+@media (max-width:760px){ .search{min-width:0} }
+@media (max-width:420px){ body .shop-foot{grid-template-columns:minmax(0,1fr)} }
 @media (max-width:760px){
   .top-in{flex-wrap:wrap; gap:10px; padding:10px 14px}
   .search{order:5; flex-basis:100%; max-width:none}
@@ -1316,7 +1359,18 @@ function saveCart(){ try{ localStorage.setItem('ffm-cart', JSON.stringify(S.cart
 /* ============ rendu ============ */
 let raf = 0;
 function schedule(){ cancelAnimationFrame(raf); raf = requestAnimationFrame(render); }
-function render(){ renderCore(); try{ applyLang(); }catch(e){} try{ motionAfter(); }catch(e){} }
+function render(){ try{ renderCore(); S._renderFails = 0; }catch(e){ renderFail(e); } try{ applyLang(); }catch(e){} try{ motionAfter(); }catch(e){} }
+/* Si une page plante, on affiche un message et un retour à la boutique au lieu d'un écran vide, et on prévient le serveur */
+function renderFail(e){ ffmReport('render:'+S.view+'/'+(S.tab||S.posTab||''), e); S._renderFails = (S._renderFails||0)+1;
+  const m = document.getElementById('main'); if(!m) return;
+  if(S._renderFails > 2 && S.view !== 'shop'){ S.view = 'shop'; S._renderFails = 0; try{ renderCore(); return; }catch(e2){} }
+  m.innerHTML = `<div class="panel" style="max-width:520px;margin:40px auto;text-align:center"><h2 style="margin-top:0">Oups, cette page n’a pas pu s’afficher</h2><p class="muted">Le problème a été signalé. Vous pouvez revenir à la boutique ou recharger.</p><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn primary" data-a="go" data-v="shop">Retour à la boutique</button><button class="btn" onclick="location.reload()">Recharger</button></div></div>`; }
+let ffmRep = 0;
+function ffmReport(where, e){ try{ if(++ffmRep > 15) return; const msg = String((e && (e.stack||e.message)) || e).slice(0,1500); console.error('[foufouni]', where, e);
+  const body = JSON.stringify({where:String(where).slice(0,80), msg, url:location.pathname+location.search, ua:navigator.userAgent.slice(0,160)});
+  if(navigator.sendBeacon) navigator.sendBeacon('/api/client-error', new Blob([body],{type:'application/json'})); else fetch('/api/client-error',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true}); }catch(x){} }
+addEventListener('error', ev=>{ if(ev.filename && !/foufouni|localhost|\/(adapter\.js|index|$)/.test(ev.filename) && ev.filename.indexOf(location.host)<0) return; ffmReport('error', ev.error||ev.message); });
+addEventListener('unhandledrejection', ev=>{ const r = ev.reason; if(r && (r.name==='AbortError' || /Failed to fetch|NetworkError|Load failed/i.test(r.message||''))) return; ffmReport('promise', r); try{ toast('Petit souci : l’action n’a pas abouti. Réessayez.'); }catch(x){} });
 function renderCore(){
   const a = document.activeElement, fid = a && a.id, ss = a && a.selectionStart;
   renderTop(); renderBnav();
@@ -6006,6 +6060,7 @@ function paneTransport(){
   ${Object.keys(CITIES).map(k=>`<datalist id="tr-cities-${k}">${CITIES[k].map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join('')}
   <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" data-a="trAddCar">+ Ajouter une compagnie</button>${CARRIER_SUGG.some(([n])=>!list.some(c=>normCity(c.name)===normCity(n)))?'<button class="btn ghost" data-a="trSugg">📋 Ajouter des compagnies connues (à vérifier)</button>':''}<button class="btn primary" data-a="trSave">Enregistrer</button></div>`;
 }
+const ADMIN_GROUPS = [['pilot','📊 Pilotage',['dash','orders','carts','alerts']],['cat','📦 Catalogue',['products','stock','bundles','plan','trends','ds']],['mkt','📣 Marketing',['promos','affiliates','reviews','blog','studio','social','audience','pub']],['cli','💬 Clients',['pros','msgr']],['set','⚙️ Réglages',['company','payments','transport','team','secu']]];
 const TABS = [['dash','Tableau de bord'],['products','Produits'],['stock','Stock & inventaire'],['bundles','Lots'],['orders','Commandes'],['ds','Dropshipping'],['trends','Tendances'],['plan','Plan du magasin'],['msgr','Messenger et Instagram'],['secu','Sécurité'],['promos','Codes promo'],['affiliates','Ambassadeurs'],['reviews','Avis clients'],['blog','Conseils (blog)'],['studio','Studio réseaux'],['audience','Clients & retargeting'],['pros','Clients pro'],['pub','Rentabilité pub'],['alerts','Alertes clients'],['carts','Assistant & paniers'],['company','Société'],['social','Calendrier réseaux'],['transport','Transport'],['payments','Paiements'],['team','Équipe']];
 /* --- Gestion › Conseils --- */
 function blogIdeas(){
@@ -6094,7 +6149,14 @@ function articleForm(a0){
 function viewAdmin(){
   const pending = S.orders.filter(o=>o.status==='en_attente'||(o.status==='payee'&&!o.stockApplied)).length;
   const panes = {dash:paneDash, products:paneProducts, stock:paneStock, bundles:paneBundles, orders:paneOrders, ds:paneDs, trends:paneTrends, plan:panePlan, msgr:paneMsgr, secu:paneSecu, promos:panePromos, affiliates:paneAffiliates, reviews:paneReviews, blog:paneBlog, studio:paneStudio, audience:paneAudience, pub:panePub, pros:panePros, company:paneCompany, social:paneSocial, transport:paneTransport, alerts:()=>watchersPanel()+(window.paneAlerts?window.paneAlerts():''), carts:()=>window.paneCarts?window.paneCarts():'', payments:panePayments, team:paneTeam};
-  return `<div class="admin"><nav class="side" aria-label="Gestion">${TABS.filter(([k])=>(!['alerts','carts'].includes(k)||isServer()) && (k!=='pub'||isGerant())).map(([k,l])=>`<button data-a="tab" data-v="${k}" ${S.tab===k?'aria-current="page"':''}>${l}${k==='orders'&&pending?`<span class="pill warn">${pending}</span>`:''}</button>`).join('')}</nav>
+  const vis = TABS.filter(([k])=>(!['alerts','carts'].includes(k)||isServer()) && (k!=='pub'||isGerant())), lab = Object.fromEntries(vis);
+  const groups = ADMIN_GROUPS.map(([g,gl,ks])=>[g,gl,ks.filter(k=>lab[k])]).filter(x=>x[2].length);
+  const rest = vis.map(t=>t[0]).filter(k=>!groups.some(x=>x[2].includes(k))); if(rest.length) groups[groups.length-1][2].push(...rest);
+  const cur = (groups.find(x=>x[2].includes(S.tab))||groups[0])[0];
+  const tb = k => `<button data-a="tab" data-v="${k}" ${S.tab===k?'aria-current="page"':''}>${lab[k]}${k==='orders'&&pending?`<span class="pill warn">${pending}</span>`:''}</button>`;
+  return `<div class="admin"><nav class="side" aria-label="Gestion">
+    <div class="side-groups" role="tablist" aria-label="Rubriques">${groups.map(([g,gl,ks])=>`<button role="tab" aria-selected="${g===cur}" data-a="tab" data-v="${ks.includes(S.tab)?S.tab:ks[0]}">${gl}${g==='pilot'&&pending?`<span class="pill warn">${pending}</span>`:''}</button>`).join('')}</div>
+    ${groups.map(([g,gl,ks])=>`<div class="side-g" ${g===cur?'data-cur':''}><span class="side-gl">${gl}</span>${ks.map(tb).join('')}</div>`).join('')}</nav>
     <section>${panes[S.tab]()}</section></div>`;
 }
 function abResults(p){ if(!p.id || !p.lpHookB) return '<p class="muted small" style="margin:4px 0 0">La moitié des visiteurs voit l’accroche principale (A), l’autre moitié l’accroche B. Le site compte les visites et les commandes de chaque version.</p>';

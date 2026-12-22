@@ -2564,6 +2564,14 @@ app.post('/api/admin/backups/:id/restore', requireStaff, requireManager, h(async
 const monAlert = (title, e) => { monPush('errors', { path: 'serveur', msg: String(e && e.message || e).slice(0, 200) }); if (!limited('monerr', 3, 3600e3)) notify({ title, tags: ['rotating_light'], priority: 4, click: BASE_URL, message: String(e && e.stack || e).slice(0, 500) }).catch(() => {}); };
 process.on('unhandledRejection', e => { console.error('Promesse rejetée :', e); monAlert('🚨 Erreur sur le serveur', e); });
 let lastFail = 0; setInterval(() => { const f = store.failCount ? store.failCount() : 0; if (f > lastFail) { monAlert('🚨 Écriture en base impossible', `${f - lastFail} enregistrement(s) n’ont pas pu être écrits dans Supabase.`); lastFail = f; } }, 60e3).unref();
+/* erreurs du navigateur (page qui plante) : écrites dans les journaux pour pouvoir les corriger */
+const cliErr = new Map();
+app.post('/api/client-error', express.json({ limit: '4kb', type: () => true }), (req, res) => {
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim(), now = Date.now(), c = cliErr.get(ip) || { n: 0, t: now };
+  if (now - c.t > 3600e3) { c.n = 0; c.t = now; } c.n++; cliErr.set(ip, c); if (cliErr.size > 5000) cliErr.clear();
+  if (c.n <= 20) { const b = req.body || {}; console.warn('[client-error]', String(b.where || '').slice(0, 80), '|', String(b.url || '').slice(0, 120), '|', String(b.msg || '').replace(/\s+/g, ' ').slice(0, 600), '|', String(b.ua || '').slice(0, 120)); }
+  res.status(204).end();
+});
 app.get('/api/health', h(async (req, res) => {
   /* Le contrôle de santé de Render vient du réseau interne (adresse privée) toutes les quelques secondes : jamais limité,
      sinon Render croit le site en panne (code 429) et le redémarre. Les visiteurs extérieurs restent limités. */
