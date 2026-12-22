@@ -59,6 +59,19 @@ h1,h2,h3{font-family:var(--f-d); font-weight:600; line-height:1.1; margin:0; let
 .brand{display:flex; align-items:center; gap:10px; background:none; border:0; padding:0; text-align:left}
 .mark{width:40px; height:40px; background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20512%20512%22%20width%3D%22512%22%20height%3D%22512%22%3E%3Cg%20transform%3D%22translate%280.0%200.0%29%20scale%281.00000%29%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22Sg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23E3C27E%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23B98D45%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%20%3Crect%20x%3D%22106%22%20y%3D%22106%22%20width%3D%22300%22%20height%3D%22300%22%20rx%3D%2246%22%20transform%3D%22rotate%2845%20256%20256%29%22%20fill%3D%22url%28%23Sg%29%22%2F%3E%20%3Cpath%20d%3D%22M234%20372%20V206%20Q234%20156%20284%20156%20H316%22%20fill%3D%22none%22%20stroke%3D%22%2314110D%22%20stroke-width%3D%2240%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3Cpath%20d%3D%22M190%20262%20L212%20242%20L234%20262%20L256%20242%20L278%20262%20L300%20242%22%20fill%3D%22none%22%20stroke%3D%22%2314110D%22%20stroke-width%3D%2218%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3Cg%20fill%3D%22%2314110D%22%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%22320%22%20r%3D%2212%22%2F%3E%3Crect%20x%3D%22290%22%20y%3D%22352%22%20width%3D%2220%22%20height%3D%2220%22%2F%3E%3C%2Fg%3E%3C%2Fg%3E%3C%2Fsvg%3E") center/contain no-repeat; flex:none}
 .brand b{font:700 25px/1 var(--f-d); letter-spacing:.01em}
+.bn{display:inline-block; white-space:nowrap}
+.bn-flip span{display:inline-block; transform-origin:50% 60%}
+body.mo-on .bn-flip span{animation:bnFlip 7s cubic-bezier(.5,0,.3,1) infinite; animation-delay:calc(var(--i) * .07s + 1s)}
+@keyframes bnFlip{0%,14%,100%{transform:none} 4%{transform:translateY(-5px) rotateX(180deg); color:#E3C27E} 9%{transform:translateY(0) rotateX(360deg); color:#E3C27E}}
+.bn-scroll{max-width:min(46vw,260px); overflow:hidden; vertical-align:bottom; -webkit-mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent); mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.bn-track{display:inline-flex}
+.bn-track i{font-style:normal; padding-right:1.6em}
+.bn-track i+i{display:none}
+body.mo-on .bn-track i+i{display:inline}
+body.mo-on .bn-track{animation:bnScroll 9s linear infinite}
+@keyframes bnScroll{to{transform:translateX(-50%)}}
+.brand:hover .bn-track{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){ .bn-flip span,.bn-track{animation:none!important} }
 .brand small{display:block; font-size:11.5px; color:var(--muted); margin-top:3px}
 .search{flex:1; max-width:460px; position:relative}
 .search .mic{position:absolute; right:5px; top:50%; transform:translateY(-50%); width:34px; height:34px; border-radius:50%; border:0; background:transparent; color:var(--indigo); display:grid; place-items:center; cursor:pointer}
@@ -1328,7 +1341,7 @@ function renderTop(){
     ? [['shop','Boutique'],['pos','Caisse'],['admin','Gestion']]
     : [['shop','Boutique'],['orders','Mes commandes']];
   $('#topbar').innerHTML = `
-    <button class="brand" data-a="go" data-v="shop" aria-label="Accueil boutique"><span class="mark" aria-hidden="true"></span><span><b>${esc(S.settings.shopName)}</b><small>${S.live||isServer()?esc(S.settings.headerSub||'Boutique en ligne')+(S.settings.phone?' · '+esc(S.settings.phone):''):'Mode démo · données sur cet appareil'}</small></span></button>
+    <button class="brand" data-a="go" data-v="shop" aria-label="Accueil boutique"><span class="mark" aria-hidden="true"></span><span class="bn-wrap">${brandName()}<small>${S.live||isServer()?esc(S.settings.headerSub||'Boutique en ligne')+(S.settings.phone?' · '+esc(S.settings.phone):''):'Mode démo · données sur cet appareil'}</small></span></button>
     <div class="search">${svgSearch}<label class="sr" for="q">Rechercher un produit</label><input id="q" type="search" name="recherche-produit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="Rechercher un produit, une catégorie…" value="${esc(S.q)}" data-in="q">${voiceOK()?`<button class="mic" data-a="voiceSearch" aria-label="Recherche vocale" title="Recherche vocale"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`:''}</div><button class="cat-btn" data-a="catDrawer" aria-label="Choisir une catégorie">☰ <span class="cb-l">Catégories</span></button>
     <div class="spacer"></div>
     <div class="modes" role="group" aria-label="Espace">${modes.map(([v,l])=>`<button aria-pressed="${S.view===v}" data-a="go" data-v="${v}">${l}</button>`).join('')}</div>
@@ -2230,6 +2243,11 @@ function motionAfter(){ const main = document.getElementById('main'); if(!main) 
     if(MO_SEEN.has(key)) return; const par = el.parentElement; const n = rowIdx.get(par)||0; rowIdx.set(par, n+1);
     el.style.setProperty('--d', (Math.min(n,7)%4)*70+'ms'); el.classList.add('mo'); moIO.observe(el); }); }
 /* Motion design, niveau 2 : héros animé, bandeau défilant, titres soulignés, reflets réguliers, éclats au panier */
+/* Nom de la boutique animé dans l'en-tête : lettres qui pivotent l'une après l'autre (flip) ou nom qui défile (scroll) */
+function brandName(){ const n = String(S.settings.shopName||''), m = S.settings.brandAnim || 'flip';
+  if(m==='off') return `<b>${esc(n)}</b>`;
+  if(m==='scroll') return `<b class="bn bn-scroll" aria-label="${esc(n)}"><span class="bn-track" aria-hidden="true"><i>${esc(n)}</i><i>${esc(n)}</i></span></b>`;
+  return `<b class="bn bn-flip" aria-label="${esc(n)}">${[...n].map((c,i)=>`<span aria-hidden="true" style="--i:${i}">${c===' '?'&nbsp;':esc(c)}</span>`).join('')}</b>`; }
 function moTicker(){ const st = S.settings, items = ['💵 Paiement à la livraison', '🚚 Livraison à '+(st.city||'Bamako')+' et dans les régions', '🛡️ Garantie sur nos articles', '⚡ Une offre du jour chaque jour', '🎁 Bons cadeaux disponibles', '🆕 Nouveautés chaque semaine', '💬 Conseil sur WhatsApp'];
   const row = items.map(t=>`<span>${esc(t)}</span><i aria-hidden="true">✦</i>`).join('');
   return `<div class="mo-tick" aria-label="Nos avantages"><div class="mo-tick-t" style="animation-delay:-${((Date.now()/1000)%38).toFixed(2)}s">${row}${row.replace(/<span>/g,'<span aria-hidden="true">')}</div></div>`; }
@@ -6504,7 +6522,7 @@ function bmAdminPanel(){ const st = S.settings;
   return `<details class="panel"><summary style="cursor:pointer"><h3 style="display:inline">🇲🇱 Site en bambara</h3></summary><p class="small">Un bouton « 🇲🇱 Bamanankan » permet aux clients d’afficher les principaux boutons et titres en bambara. <b>Faites relire et corriger ces traductions par une personne qui parle bien le bambara</b> : une ligne par texte, « Texte français = Traduction ».</p>
     <label class="check-row" style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><input type="checkbox" id="bm-on" ${st.bmOn!==false?'checked':''}> Afficher le bouton bambara</label>
     <textarea class="input" id="bm-dict" rows="12" style="font-family:ui-monospace,monospace;font-size:13px">${esc(String(st.bmDict||'').trim()||BM_DEFAULT)}</textarea>
-    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="gc-on" ${st.giftCardsOn!==false?'checked':''}> Proposer les bons cadeaux sur le site</label><label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="dia-on" ${st.diaOn!==false?'checked':''}> Afficher le bandeau diaspora</label><label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="mo-on" ${st.motionOn!==false?'checked':''}> Animations (motion design)</label></div>
+    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="gc-on" ${st.giftCardsOn!==false?'checked':''}> Proposer les bons cadeaux sur le site</label><label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="dia-on" ${st.diaOn!==false?'checked':''}> Afficher le bandeau diaspora</label><label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="mo-on" ${st.motionOn!==false?'checked':''}> Animations (motion design)</label><label style="display:flex;gap:8px;align-items:center">Nom dans l’en-tête <select id="bn-anim">${[['flip','Lettres qui pivotent'],['scroll','Nom qui défile'],['off','Fixe']].map(([v,l])=>`<option value="${v}" ${(st.brandAnim||'flip')===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
     <button class="btn primary sm" data-a="bmSave" style="margin-top:8px">Enregistrer</button></details>`; }
 function panePromosBase(){
   const uses = {}; S.orders.forEach(o=>{ if(o.promoCode && o.status!=='annulee') uses[o.promoCode]=(uses[o.promoCode]||0)+1; });
@@ -7163,7 +7181,7 @@ document.addEventListener('click', async e=>{
     case 'dealStop': { const s2 = structuredClone(S.settings); s2.deal = null; try{ await put('settings','main',s2); S.settings = s2; toast('Offre arrêtée'); schedule(); }catch(e){ dbErr(e); } break; }
     case 'seasonSave': { const s2 = structuredClone(S.settings); s2.seasonMode = $('#se-m').value; s2.seasonTitle = $('#se-t').value.trim(); s2.seasonSub = $('#se-s').value.trim(); s2.seasonPicks = [...$('#se-p').selectedOptions].map(o=>o.value).slice(0,12);
       try{ await put('settings','main',s2); S.settings = {...s2, season:{mode:s2.seasonMode, title:s2.seasonTitle, sub:s2.seasonSub, picks:s2.seasonPicks}}; toast('Thème de saison enregistré'); schedule(); }catch(e){ dbErr(e); } break; }
-    case 'bmSave': { const s2 = structuredClone(S.settings); s2.bmDict = $('#bm-dict').value.slice(0,8000); s2.bmOn = $('#bm-on').checked; s2.giftCardsOn = $('#gc-on').checked; s2.diaOn = $('#dia-on').checked; s2.motionOn = $('#mo-on').checked;
+    case 'bmSave': { const s2 = structuredClone(S.settings); s2.bmDict = $('#bm-dict').value.slice(0,8000); s2.bmOn = $('#bm-on').checked; s2.giftCardsOn = $('#gc-on').checked; s2.diaOn = $('#dia-on').checked; s2.motionOn = $('#mo-on').checked; s2.brandAnim = ($('#bn-anim')||{}).value||'flip';
       try{ await put('settings','main',s2); S.settings = s2; toast('Enregistré'); schedule(); }catch(e){ dbErr(e); } break; }
     case 'lang': { try{ localStorage.setItem('ffm-lang', langBm()?'fr':'bm'); }catch(e){} if(!langBm()) location.reload(); else schedule(); break; }
     case 'diaHow': diaHowModal(); break;
