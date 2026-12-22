@@ -60,6 +60,25 @@ h1,h2,h3{font-family:var(--f-d); font-weight:600; line-height:1.1; margin:0; let
 .mark{width:40px; height:40px; background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20512%20512%22%20width%3D%22512%22%20height%3D%22512%22%3E%3Cg%20transform%3D%22translate%280.0%200.0%29%20scale%281.00000%29%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22Sg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23E3C27E%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23B98D45%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%20%3Crect%20x%3D%22106%22%20y%3D%22106%22%20width%3D%22300%22%20height%3D%22300%22%20rx%3D%2246%22%20transform%3D%22rotate%2845%20256%20256%29%22%20fill%3D%22url%28%23Sg%29%22%2F%3E%20%3Cpath%20d%3D%22M234%20372%20V206%20Q234%20156%20284%20156%20H316%22%20fill%3D%22none%22%20stroke%3D%22%2314110D%22%20stroke-width%3D%2240%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3Cpath%20d%3D%22M190%20262%20L212%20242%20L234%20262%20L256%20242%20L278%20262%20L300%20242%22%20fill%3D%22none%22%20stroke%3D%22%2314110D%22%20stroke-width%3D%2218%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3Cg%20fill%3D%22%2314110D%22%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%22320%22%20r%3D%2212%22%2F%3E%3Crect%20x%3D%22290%22%20y%3D%22352%22%20width%3D%2220%22%20height%3D%2220%22%2F%3E%3C%2Fg%3E%3C%2Fg%3E%3C%2Fsvg%3E") center/contain no-repeat; flex:none}
 .brand b{font:700 25px/1 var(--f-d); letter-spacing:.01em}
 .bn{display:inline-block; white-space:nowrap}
+.hero-mark{font:800 clamp(40px,7.5vw,104px)/1 var(--f-d); letter-spacing:-.01em; color:#E3C27E; margin:0 0 10px; white-space:nowrap; text-shadow:1px 1px 0 #C9A45E,2px 2px 0 #B48C45,3px 3px 0 #9C7636,4px 4px 0 #835F28,5px 5px 0 #6B4B1E,6px 6px 0 #4E3614,8px 12px 18px rgba(0,0,0,.55)}
+.hero-mark span{display:inline-block}
+body.mo-on .hero-mark{animation:hmIn .9s cubic-bezier(.2,.8,.2,1.2) both}
+body.mo-on .hero-mark span{animation:hmWave 5s ease-in-out infinite; animation-delay:calc(var(--i) * .07s + 1.2s)}
+@keyframes hmIn{from{opacity:0; transform:translateY(26px) scale(.92)}}
+@keyframes hmWave{0%,18%,100%{transform:none} 6%{transform:translateY(-14px) rotate(-4deg)} 12%{transform:translateY(2px)}}
+@media (max-width:520px){.hero-mark{font-size:clamp(28px,9.2vw,56px); padding-top:10px}}
+#main.mo-page{animation:moPage .5s cubic-bezier(.2,.7,.2,1) both}
+@keyframes moPage{from{opacity:0; transform:translateY(14px)}}
+body.mo-on .card .thumb img{animation:kb 16s ease-in-out infinite alternate}
+body.mo-on .card:nth-child(2n) .thumb img{animation-delay:-5s} body.mo-on .card:nth-child(3n) .thumb img{animation-delay:-11s}
+@keyframes kb{from{scale:1; translate:0 0} to{scale:1.09; translate:-2% -1.5%}}
+.wa-fab{position:fixed; right:16px; bottom:calc(84px + env(safe-area-inset-bottom,0px)); z-index:36; width:56px; height:56px; border-radius:50%; background:#25D366; color:#fff; display:grid; place-items:center; box-shadow:0 8px 22px rgba(0,0,0,.35)}
+.wa-fab svg{width:30px; height:30px; fill:currentColor}
+@media (min-width:900px){.wa-fab{bottom:24px}}
+body.mo-on .wa-fab::before,body.mo-on .wa-fab::after{content:''; position:absolute; inset:0; border-radius:50%; background:#25D366; z-index:-1; animation:waPulse 2.4s ease-out infinite}
+body.mo-on .wa-fab::after{animation-delay:1.2s}
+@keyframes waPulse{from{transform:scale(1); opacity:.55} to{transform:scale(1.9); opacity:0}}
+@media (prefers-reduced-motion:reduce){ .hero-mark,.hero-mark span,#main.mo-page,.card .thumb img,.wa-fab::before,.wa-fab::after{animation:none!important} }
 .bn-flip span{display:inline-block; transform-origin:50% 60%}
 body.mo-on .bn-flip span{animation:bnFlip 7s cubic-bezier(.5,0,.3,1) infinite; animation-delay:calc(var(--i) * .07s + 1s)}
 @keyframes bnFlip{0%,14%,100%{transform:none} 4%{transform:translateY(-5px) rotateX(180deg); color:#E3C27E} 9%{transform:translateY(0) rotateX(360deg); color:#E3C27E}}
@@ -1504,7 +1523,7 @@ function viewShop(){
   const pool = S.products.filter(p=>p.active!==false && p.stock>0);
   const feat = pool.slice().sort((a,b)=>((b.comparePrice>b.price?b.comparePrice-b.price:0)-(a.comparePrice>a.price?a.comparePrice-a.price:0)) || b.price-a.price)[0];
   const hero = !S.q ? `<section class="hero${heroFlow()?' has-flow':''}">${heroFlow()}<div class="hero-txt">
-      <h1>${esc(st.tagline)}</h1><p>${esc(st.intro)}</p>${heroBadges()}
+      ${heroMark()}<h1>${esc(st.tagline)}</h1><p>${esc(st.intro)}</p>${heroBadges()}
       <div class="hero-cta"><button class="btn primary" data-a="scroll">Voir tous les produits</button><button class="btn ghost" data-a="catDrawer">🗂️ Rayons</button></div>${payRow(true, false, true)}
     </div>${feat?`<aside class="vitrine" aria-label="Pièce du moment"><em>La pièce du moment</em>
       <button class="v-img" data-a="product" data-id="${feat.id}" aria-label="Voir ${esc(feat.name)}">${pImg(feat)}</button>
@@ -2234,7 +2253,9 @@ function planKiosk(){
 const motionOk = () => { try{ if(matchMedia('(prefers-reduced-motion: reduce)').matches) return false; }catch(e){}
   if(window.ffmLowData && ffmLowData()) return false; return S.settings.motionOn !== false && S.view!=='admin' && S.view!=='pos'; };
 const MO_SEEN = new Set(); let moIO = null, moView = '';
-function motionAfter(){ const main = document.getElementById('main'); if(!main) return; document.body.classList.toggle('mo-on', motionOk()); if(!motionOk()) return; moSplitTitle(); moTilt();
+function motionAfter(){ const main = document.getElementById('main'); if(!main) return; document.body.classList.toggle('mo-on', motionOk());
+  { let f = document.getElementById('wa-fab-h'); if(!f){ f = document.createElement('div'); f.id = 'wa-fab-h'; document.body.appendChild(f); } const h = waFab(); if(f.innerHTML !== h) f.innerHTML = h; }
+  { const k = S.view+'|'+(S.pid||'')+'|'+(S.aid||''); if(window._moView !== k){ const first = window._moView === undefined; window._moView = k; if(!first && motionOk()){ main.classList.remove('mo-page'); void main.offsetWidth; main.classList.add('mo-page'); } } } if(!motionOk()) return; moSplitTitle(); moTilt();
   if(moView !== S.view+'|'+(S.pid||'')+'|'+(S.cat||'')){ moView = S.view+'|'+(S.pid||'')+'|'+(S.cat||''); main.classList.remove('mo-view'); void main.offsetWidth; main.classList.add('mo-view'); }
   if(!moIO) moIO = new IntersectionObserver(es=>es.forEach(en=>{ if(en.isIntersecting){ en.target.classList.add('mo-in'); MO_SEEN.add(en.target.dataset.mo); moIO.unobserve(en.target); } }), {rootMargin:'0px 0px -8% 0px', threshold:0.08});
   const els = main.querySelectorAll('.card, .sec-h, .deal, .season, .dia-band, .reg-band, .gc-band, .vid-row, .trust-band, .ctl-c, .sale-row > *, .pdp-wrap .panel, .blog-card, .rv-card, .mo-tick');
@@ -2248,6 +2269,10 @@ function brandName(){ const n = String(S.settings.shopName||''), m = S.settings.
   if(m==='off') return `<b>${esc(n)}</b>`;
   if(m==='scroll') return `<b class="bn bn-scroll" aria-label="${esc(n)}"><span class="bn-track" aria-hidden="true"><i>${esc(n)}</i><i>${esc(n)}</i></span></b>`;
   return `<b class="bn bn-flip" aria-label="${esc(n)}">${[...n].map((c,i)=>`<span aria-hidden="true" style="--i:${i}">${c===' '?'&nbsp;':esc(c)}</span>`).join('')}</b>`; }
+function heroMark(){ const n = String(S.settings.shopName||''); if(S.settings.heroMark===false || !n) return '';
+  return `<div class="hero-mark" aria-hidden="true">${[...n].map((c,i)=>`<span style="--i:${i}">${c===' '?'&nbsp;':esc(c)}</span>`).join('')}</div>`; }
+function waFab(){ const w = typeof shopWa==='function' && shopWa(); if(!w || S.settings.waFab===false || !['shop','blog','article','about','bundle'].includes(S.view)) return '';
+  return `<a class="wa-fab" target="_blank" rel="noopener" href="https://wa.me/${w}?text=${encodeURIComponent('Bonjour '+(S.settings.shopName||'')+' 👋')}" aria-label="Nous écrire sur WhatsApp">${WA_ICON}</a>`; }
 function moTicker(){ const st = S.settings, items = ['💵 Paiement à la livraison', '🚚 Livraison à '+(st.city||'Bamako')+' et dans les régions', '🛡️ Garantie sur nos articles', '⚡ Une offre du jour chaque jour', '🎁 Bons cadeaux disponibles', '🆕 Nouveautés chaque semaine', '💬 Conseil sur WhatsApp'];
   const row = items.map(t=>`<span>${esc(t)}</span><i aria-hidden="true">✦</i>`).join('');
   return `<div class="mo-tick" aria-label="Nos avantages"><div class="mo-tick-t" style="animation-delay:-${((Date.now()/1000)%38).toFixed(2)}s">${row}${row.replace(/<span>/g,'<span aria-hidden="true">')}</div></div>`; }
@@ -6522,7 +6547,7 @@ function bmAdminPanel(){ const st = S.settings;
   return `<details class="panel"><summary style="cursor:pointer"><h3 style="display:inline">🇲🇱 Site en bambara</h3></summary><p class="small">Un bouton « 🇲🇱 Bamanankan » permet aux clients d’afficher les principaux boutons et titres en bambara. <b>Faites relire et corriger ces traductions par une personne qui parle bien le bambara</b> : une ligne par texte, « Texte français = Traduction ».</p>
     <label class="check-row" style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><input type="checkbox" id="bm-on" ${st.bmOn!==false?'checked':''}> Afficher le bouton bambara</label>
     <textarea class="input" id="bm-dict" rows="12" style="font-family:ui-monospace,monospace;font-size:13px">${esc(String(st.bmDict||'').trim()||BM_DEFAULT)}</textarea>
-    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="gc-on" ${st.giftCardsOn!==false?'checked':''}> Proposer les bons cadeaux sur le site</label><label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="dia-on" ${st.diaOn!==false?'checked':''}> Afficher le bandeau diaspora</label><label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="mo-on" ${st.motionOn!==false?'checked':''}> Animations (motion design)</label><label style="display:flex;gap:8px;align-items:center">Nom dans l’en-tête <select id="bn-anim">${[['flip','Lettres qui pivotent'],['scroll','Nom qui défile'],['off','Fixe']].map(([v,l])=>`<option value="${v}" ${(st.brandAnim||'flip')===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
+    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="gc-on" ${st.giftCardsOn!==false?'checked':''}> Proposer les bons cadeaux sur le site</label><label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="dia-on" ${st.diaOn!==false?'checked':''}> Afficher le bandeau diaspora</label><label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="mo-on" ${st.motionOn!==false?'checked':''}> Animations (motion design)</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="hm-on" ${st.heroMark!==false?'checked':''}> Grand logo 3D animé</label><label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="waf-on" ${st.waFab!==false?'checked':''}> Bouton WhatsApp flottant</label><label style="display:flex;gap:8px;align-items:center">Nom dans l’en-tête <select id="bn-anim">${[['flip','Lettres qui pivotent'],['scroll','Nom qui défile'],['off','Fixe']].map(([v,l])=>`<option value="${v}" ${(st.brandAnim||'flip')===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
     <button class="btn primary sm" data-a="bmSave" style="margin-top:8px">Enregistrer</button></details>`; }
 function panePromosBase(){
   const uses = {}; S.orders.forEach(o=>{ if(o.promoCode && o.status!=='annulee') uses[o.promoCode]=(uses[o.promoCode]||0)+1; });
@@ -7181,7 +7206,7 @@ document.addEventListener('click', async e=>{
     case 'dealStop': { const s2 = structuredClone(S.settings); s2.deal = null; try{ await put('settings','main',s2); S.settings = s2; toast('Offre arrêtée'); schedule(); }catch(e){ dbErr(e); } break; }
     case 'seasonSave': { const s2 = structuredClone(S.settings); s2.seasonMode = $('#se-m').value; s2.seasonTitle = $('#se-t').value.trim(); s2.seasonSub = $('#se-s').value.trim(); s2.seasonPicks = [...$('#se-p').selectedOptions].map(o=>o.value).slice(0,12);
       try{ await put('settings','main',s2); S.settings = {...s2, season:{mode:s2.seasonMode, title:s2.seasonTitle, sub:s2.seasonSub, picks:s2.seasonPicks}}; toast('Thème de saison enregistré'); schedule(); }catch(e){ dbErr(e); } break; }
-    case 'bmSave': { const s2 = structuredClone(S.settings); s2.bmDict = $('#bm-dict').value.slice(0,8000); s2.bmOn = $('#bm-on').checked; s2.giftCardsOn = $('#gc-on').checked; s2.diaOn = $('#dia-on').checked; s2.motionOn = $('#mo-on').checked; s2.brandAnim = ($('#bn-anim')||{}).value||'flip';
+    case 'bmSave': { const s2 = structuredClone(S.settings); s2.bmDict = $('#bm-dict').value.slice(0,8000); s2.bmOn = $('#bm-on').checked; s2.giftCardsOn = $('#gc-on').checked; s2.diaOn = $('#dia-on').checked; s2.motionOn = $('#mo-on').checked; s2.brandAnim = ($('#bn-anim')||{}).value||'flip'; s2.heroMark = $('#hm-on').checked; s2.waFab = $('#waf-on').checked;
       try{ await put('settings','main',s2); S.settings = s2; toast('Enregistré'); schedule(); }catch(e){ dbErr(e); } break; }
     case 'lang': { try{ localStorage.setItem('ffm-lang', langBm()?'fr':'bm'); }catch(e){} if(!langBm()) location.reload(); else schedule(); break; }
     case 'diaHow': diaHowModal(); break;
