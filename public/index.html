@@ -177,7 +177,11 @@ textarea.input{min-height:84px; resize:vertical}
 .card{display:flex; flex-direction:column}
 .thumb{aspect-ratio:1/1; background:var(--surface); display:grid; place-items:center; font-size:68px; position:relative; border:1px solid var(--line); border-radius:18px; width:100%; padding:0; overflow:hidden; transition:border-color .2s}
 .card:hover .thumb{border-color:color-mix(in srgb,var(--indigo) 55%,var(--line))}
-.thumb img{width:100%; height:100%; object-fit:cover}
+.thumb img{width:100%; height:100%; object-fit:cover; transition:opacity .16s}
+.thumb img.roll-fade{opacity:.15}
+.roll-dots{position:absolute; left:0; right:0; bottom:10px; display:flex; justify-content:center; gap:5px; pointer-events:none; z-index:2}
+.roll-dots i{width:6px; height:6px; border-radius:50%; background:rgba(255,255,255,.55); box-shadow:0 0 3px rgba(0,0,0,.5); transition:width .2s}
+.roll-dots i.on{width:16px; border-radius:4px; background:#E3C27E}
 .thumb .tag{position:absolute; top:12px; left:12px}
 .card-b{padding:14px 2px 0; display:flex; flex-direction:column; gap:4px; flex:1}
 .card-b h3{font:600 15px/1.3 var(--f-b); letter-spacing:0}
@@ -2278,6 +2282,18 @@ function heroMark(){ const n = String(S.settings.shopName||''); if(S.settings.he
   const k = bnCut(n); return `<div class="hero-mark" aria-hidden="true">${[...n].map((c,i)=>`<span class="${i<k?'':'hm-w'}" style="--i:${i}">${c===' '?'&nbsp;':esc(c)}</span>`).join('')}</div>`; }
 function waFab(){ const w = typeof shopWa==='function' && shopWa(); if(!w || S.settings.waFab===false || !['shop','blog','article','about','bundle'].includes(S.view)) return '';
   return `<a class="wa-fab" target="_blank" rel="noopener" href="https://wa.me/${w}?text=${encodeURIComponent('Bonjour '+(S.settings.shopName||'')+' 👋')}" aria-label="Nous écrire sur WhatsApp">${WA_ICON}</a>`; }
+/* Survol d'une carte produit à la souris : les autres photos du produit défilent dans la vignette */
+let cardRoll = null;
+function cardRollStop(){ if(!cardRoll) return; clearInterval(cardRoll.t); const {img, src0, th} = cardRoll; if(img){ img.src = src0; img.classList.remove('roll-fade'); } th.querySelector('.roll-dots')?.remove(); cardRoll = null; }
+async function cardRollStart(th){ const p = S.products.find(x=>x.id===th.dataset.id), img = th.querySelector('img'); if(!p || !img || !(p.gallery||[]).length) return;
+  try{ await loadExtras(p.gallery); }catch(e){}
+  if(!th.matches(':hover')) return; const list = galleryFor(p).filter(Boolean); if(list.length < 2) return;
+  cardRollStop(); const src0 = img.getAttribute('src'); list.slice(1).forEach(u=>{ const im = new Image(); im.src = u; });
+  const dots = document.createElement('span'); dots.className = 'roll-dots'; dots.innerHTML = list.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join(''); th.appendChild(dots);
+  let i = 0; const step = ()=>{ i = (i+1) % list.length; img.classList.add('roll-fade'); setTimeout(()=>{ img.src = list[i]; img.classList.remove('roll-fade'); }, 160); dots.querySelectorAll('i').forEach((d,k)=>d.classList.toggle('on', k===i)); };
+  cardRoll = { th, img, src0, t: setInterval(step, 1100) }; step(); }
+document.addEventListener('pointerover', e=>{ if(e.pointerType && e.pointerType!=='mouse') return; const th = e.target.closest && e.target.closest('.card .thumb[data-id], .mini .thumb[data-id]'); if(th && (!cardRoll || cardRoll.th!==th)){ cardRollStop(); cardRollStart(th); } });
+document.addEventListener('pointerout', e=>{ if(!cardRoll) return; const to = e.relatedTarget; if(!to || !cardRoll.th.contains(to)) cardRollStop(); });
 function moTicker(){ const st = S.settings, items = ['💵 Paiement à la livraison', '🚚 Livraison à '+(st.city||'Bamako')+' et dans les régions', '🛡️ Garantie sur nos articles', '⚡ Une offre du jour chaque jour', '🎁 Bons cadeaux disponibles', '🆕 Nouveautés chaque semaine', '💬 Conseil sur WhatsApp'];
   const row = items.map(t=>`<span>${esc(t)}</span><i aria-hidden="true">✦</i>`).join('');
   return `<div class="mo-tick" aria-label="Nos avantages"><div class="mo-tick-t" style="animation-delay:-${((Date.now()/1000)%38).toFixed(2)}s">${row}${row.replace(/<span>/g,'<span aria-hidden="true">')}</div></div>`; }
