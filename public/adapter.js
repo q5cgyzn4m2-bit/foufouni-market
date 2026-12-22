@@ -61,7 +61,7 @@
         if (window.dsNormalize) dsNormalize(S.products);
         S.clients = (s.clients||[]).sort((a,b)=>a.name.localeCompare(b.name)); S.suppliers = (s.suppliers||[]).sort((a,b)=>a.name.localeCompare(b.name));
         S.moves = s.moves || []; S.trends = s.trends || []; S.watchers = s.watchers || []; S.cashSessions = s.cashSessions || []; S.avoirs = s.avoirs || []; S.ledger = s.ledger || []; S.finConfig = s.finConfig || {}; S.orders = s.orders; S.users = s.users;
-        S.settings = mergeSettings(s.settings); providers = s.providers; configured = s.configured || {}; notif = s.notifications || {};
+        S.settings = mergeSettings(s.settings); S.settings.assistant = !!s.ai && S.settings.assistantOn !== false; providers = s.providers; configured = s.configured || {}; notif = s.notifications || {};
       } else {
         const s = await apiPoll('/api/public/catalog');
         if (s) { lightImgs(s.products); S.products = s.products; S.bundles = s.bundles || []; S.reviews = s.reviews || []; S.articles = s.articles || []; S.settings = mergeSettings(s.settings); providers = s.providers;
@@ -215,7 +215,7 @@
       <div class="ai-msgs" id="ai-msgs">${AI.msgs.length ? '' : `<div class="ai-row">${avHTML(28)}<div class="ai-m bot">Bonjour 👋 Je suis ${esc(name)}. Je peux vous aider à trouver un produit, comparer, ou vous expliquer la livraison et le paiement.</div></div>`}${AI.msgs.map(m => m.role === 'user' ? `<div class="ai-m me">${esc(m.content)}</div>` : `<div class="ai-row">${avHTML(28)}<div class="ai-m bot">${aiFormat(m.content)}${m.actions ? `<div class="ai-act">${m.actions}</div>` : ''}</div></div>`).join('')}${AI.busy ? '<div class="ai-m bot"><span class="ai-dots"><i></i><i></i><i></i></span></div>' : ''}</div>
       ${AI.msgs.length ? '' : `<div class="ai-sug">${['Quels produits sont en promo ?', 'Comment se passe la livraison ?', 'Comment payer ?', 'Aidez-moi à choisir un cadeau'].map(q => `<button data-ai-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`}
       <form class="ai-in" id="ai-form"><label class="sr" for="ai-t">Votre message</label><input id="ai-t" autocomplete="off" maxlength="600" placeholder="Posez votre question…" ${AI.busy ? 'disabled' : ''}><button class="btn primary" ${AI.busy ? 'disabled' : ''} aria-label="Envoyer">➤</button></form></div>`;
-    $('#ai-fab').hidden = AI.open;
+    $('#ai-fab').hidden = AI.open || !aiPublic(); if (AI.open) aiTeaseHide();
     const ms = $('#ai-msgs'); if (ms) ms.scrollTop = ms.scrollHeight;
     const f = $('#ai-form'); if (f) { f.onsubmit = e => { e.preventDefault(); aiSend($('#ai-t').value); }; if (!AI.busy) setTimeout(() => $('#ai-t') && $('#ai-t').focus(), 50); }
   }
@@ -228,8 +228,38 @@
     } catch (e) { AI.msgs.push({ role: 'assistant', content: e.message + (S.settings.phone ? ' Vous pouvez aussi nous appeler au ' + S.settings.phone + '.' : ''), local: true }); }
     AI.busy = false; aiSave(); aiDraw();
   }
+  /* L'assistante apparaît sur chaque fiche produit : bulle avec des questions prêtes sur l'article */
+  const AI_VIEWS = ['shop', 'product', 'blog', 'article', 'about', 'bundle', 'wish', 'guide'];
+  const aiPublic = () => AI_VIEWS.includes(S.view);
+  let aiLastPid = '', aiTeaseT = 0, aiDismiss = 0;
+  try { aiDismiss = Number(sessionStorage.getItem('ffm-ai-dis')) || 0; } catch (e) {}
+  function aiTeaseHide() { clearTimeout(aiTeaseT); const t = $('#ai-tease'); if (t) { t.classList.remove('on'); setTimeout(() => t.remove(), 250); } }
+  function aiTease(p) {
+    aiTeaseHide(); if (AI.open || !p || S.settings.assistantProduct === false || aiDismiss >= 3) return;
+    aiTeaseT = setTimeout(() => {
+      if (AI.open || S.view !== 'product' || S.pid !== p.id) return;
+      const name = S.settings.assistantName || 'Fanta', out = p.stock <= 0;
+      const qs = [out ? 'Quand sera-t-il de nouveau disponible ?' : 'Est-il disponible tout de suite ?', 'Quel est le délai de livraison ?', 'Comment l’utiliser ?', 'Je veux le commander'];
+      const d = document.createElement('div'); d.id = 'ai-tease'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Aide de ' + name);
+      d.innerHTML = `<button class="ai-tx" data-t="x" aria-label="Fermer">×</button><div class="ai-th">${avHTML(40, true)}<div><b>${esc(name)}</b><p>Une question sur <b>${esc(p.name.length > 48 ? p.name.slice(0, 46) + '…' : p.name)}</b> ? Je vous réponds tout de suite 😊</p></div></div>
+        <div class="ai-tq">${qs.map(q => `<button data-t="q" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div><button class="ai-tw" data-t="open">✍️ Écrire ma question</button>`;
+      d.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return;
+        if (b.dataset.t === 'x') { aiDismiss++; try { sessionStorage.setItem('ffm-ai-dis', String(aiDismiss)); } catch (x) {} aiTeaseHide(); return; }
+        aiTeaseHide(); AI.open = true;
+        const intro = `Vous regardez **${p.name}** (${fmt(hasVar(p) ? minPrice(p) : p.price)}). Que voulez-vous savoir ?`;
+        const last = AI.msgs[AI.msgs.length - 1]; if (!last || last.content !== intro) AI.msgs.push({ role: 'assistant', local: true, content: intro });
+        aiSave(); aiDraw(); if (b.dataset.t === 'q') aiSend(b.dataset.q === 'Je veux le commander' ? `Je veux commander « ${p.name} ». Comment faire ?` : `${b.dataset.q} (article : ${p.name})`); });
+      document.body.appendChild(d); requestAnimationFrame(() => d.classList.add('on'));
+    }, 1400);
+  }
+  window.ffmAfterRender = () => {
+    const fab = $('#ai-fab'); if (!fab) return; fab.hidden = AI.open || !aiPublic();
+    if (AI.open && !aiPublic()) { AI.open = false; aiDraw(); }
+    const pid = S.view === 'product' ? S.pid : '';
+    if (pid !== aiLastPid) { aiLastPid = pid; if (pid) aiTease(S.products.find(x => x.id === pid)); else aiTeaseHide(); }
+  };
   function setupAssistant() {
-    if (me || !S.settings.assistant || $('#ai-fab')) return;
+    if (!S.settings.assistant || $('#ai-fab')) return;
     const css = document.createElement('style');
     css.textContent = `#ai-fab{position:fixed;right:18px;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:45;border:0;border-radius:999px;background:var(--indigo);color:var(--on-indigo);font:700 15px var(--f-b);padding:13px 18px;box-shadow:var(--shadow);display:flex;gap:8px;align-items:center}
       .ai-panel{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:60;width:min(390px,calc(100vw - 24px));height:min(600px,calc(100vh - 110px));background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden}
@@ -252,7 +282,16 @@
       .ai-row{display:flex;gap:8px;align-items:flex-end}.ai-row .ai-m{margin:0}
       #ai-fab{padding:7px 18px 7px 7px}#ai-fab .ai-av{width:38px;height:38px}
       @media (max-width:760px){#ai-fab{padding:0;width:60px;height:60px;background:transparent;box-shadow:none}#ai-fab .ai-av{width:60px;height:60px}#ai-fab .ai-av img{box-shadow:0 6px 18px rgba(0,0,0,.35),0 0 0 3px #fff}}
-      @media (prefers-reduced-motion:reduce){.ai-dots i,.ai-dot{animation:none}}`;
+      #ai-tease{position:fixed;right:18px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:46;width:min(340px,calc(100vw - 24px));background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 40px rgba(0,0,0,.35);padding:14px;opacity:0;transform:translateY(14px) scale(.96);transform-origin:bottom right;transition:opacity .3s,transform .35s cubic-bezier(.2,.8,.2,1.2)}
+      #ai-tease.on{opacity:1;transform:none}
+      #ai-tease::after{content:'';position:absolute;right:30px;bottom:-8px;width:14px;height:14px;background:var(--surface);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
+      .ai-th{display:flex;gap:10px;align-items:flex-start;padding-right:18px}.ai-th p{margin:3px 0 0;font-size:14px;line-height:1.4}
+      .ai-tx{position:absolute;top:6px;right:8px;border:0;background:transparent;color:var(--muted);font-size:22px;line-height:1;padding:4px;cursor:pointer}
+      .ai-tq{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.ai-tq button{border:1px solid var(--line);background:var(--surface-2);color:var(--ink);border-radius:999px;padding:7px 11px;font-size:13px;font-weight:600;cursor:pointer;text-align:left}
+      .ai-tq button:hover{border-color:#E3C27E}
+      .ai-tw{margin-top:8px;width:100%;border:0;border-radius:12px;background:var(--indigo);color:var(--on-indigo);font-weight:700;padding:10px;cursor:pointer}
+      @media (max-width:760px){#ai-tease{right:10px;left:10px;width:auto;bottom:calc(208px + env(safe-area-inset-bottom,0px))}#ai-tease::after{right:26px}}
+      @media (prefers-reduced-motion:reduce){.ai-dots i,.ai-dot{animation:none}#ai-tease{transition:none}}`;
     document.head.appendChild(css);
     const fab = document.createElement('button'); fab.id = 'ai-fab'; fab.innerHTML = avHTML(38, true) + '<span>Besoin d’aide ?</span>'; fab.setAttribute('aria-label', 'Discuter avec l’assistante');
     fab.onclick = () => { AI.open = true; aiDraw(); }; document.body.appendChild(fab);
@@ -292,6 +331,7 @@
       <div class="field"><label for="as-code">Code promo proposé lors des relances</label><select class="input" id="as-code"><option value="">— Aucun —</option>${S.promos.filter(p => p.active).map(p => `<option ${p.code === st.relaunchCode ? 'selected' : ''}>${esc(p.code)}</option>`).join('')}</select></div></div>
       <div class="field"><label for="as-info">Informations utiles pour l’assistante</label><textarea class="input" id="as-info" maxlength="1500" placeholder="ex. Ouvert du lundi au samedi, 8 h – 19 h. Boutique à Hamdallaye ACI, près de la pharmacie. Livraison en 24 h à Bamako. Échange possible sous 7 jours.">${esc(st.assistantInfo || '')}</textarea></div>
       <label class="row" style="align-items:center;gap:10px;margin-bottom:8px"><span class="switch" style="flex:0 0 42px"><input type="checkbox" id="as-on" ${st.assistantOn !== false ? 'checked' : ''}><span></span></span><span>Afficher l’assistante dans la boutique</span></label>
+      <label class="row" style="align-items:center;gap:10px;margin-bottom:8px"><span class="switch" style="flex:0 0 42px"><input type="checkbox" id="as-prod" ${st.assistantProduct !== false ? 'checked' : ''}><span></span></span><span>La faire apparaître sur chaque fiche produit, avec des questions prêtes</span></label>
       <label class="row" style="align-items:center;gap:10px;margin-bottom:14px"><span class="switch" style="flex:0 0 42px"><input type="checkbox" id="as-push" ${st.relaunchPush !== false ? 'checked' : ''}><span></span></span><span>Relancer automatiquement par notification les clients qui ont activé les alertes</span></label>
       <button class="btn primary" data-srv="aiSave">Enregistrer</button></div>
     <div class="kpis" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><span>Paniers abandonnés (7 j)</span><b>${carts.length}</b></div><div class="kpi"><span>Valeur à récupérer</span><b>${fmt(val)}</b></div><div class="kpi"><span>Avec numéro de téléphone</span><b>${withPhone}</b></div></div>
@@ -570,7 +610,7 @@
       if (a === 'login') loginModal();
       if (a === 'cartsReload') { cartsData = null; schedule(); }
       if (a === 'aiPhotoDel') { const s2 = structuredClone(S.settings); delete s2.assistantPhoto; await api('PUT', '/api/admin/settings/main', s2); toast('Illustration remise'); reload(); }
-      if (a === 'aiSave') { const s2 = structuredClone(S.settings); s2.assistantName = $('#as-name').value.trim() || 'Fanta'; s2.relaunchCode = $('#as-code').value; s2.assistantInfo = $('#as-info').value.trim(); s2.assistantOn = $('#as-on').checked; s2.relaunchPush = $('#as-push').checked;
+      if (a === 'aiSave') { const s2 = structuredClone(S.settings); s2.assistantName = $('#as-name').value.trim() || 'Fanta'; s2.relaunchCode = $('#as-code').value; s2.assistantInfo = $('#as-info').value.trim(); s2.assistantOn = $('#as-on').checked; s2.assistantProduct = ($('#as-prod') || {}).checked !== false; s2.relaunchPush = $('#as-push').checked;
         await api('PUT', '/api/admin/settings/main', s2); toast('Réglages de l’assistante enregistrés'); reload(); }
       if (a === 'relance') { el.disabled = true; const r = await api('POST', `/api/admin/carts/${encodeURIComponent(el.dataset.id)}/relance`); window.open(r.wa, '_blank'); cartsData = null; schedule(); }
       if (a === 'alerts') { closeAll(); await enableAlerts(); }

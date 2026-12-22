@@ -2476,7 +2476,7 @@ function planKiosk(){
 const motionOk = () => { try{ if(matchMedia('(prefers-reduced-motion: reduce)').matches) return false; }catch(e){}
   if(window.ffmLowData && ffmLowData()) return false; return S.settings.motionOn !== false && S.view!=='admin' && S.view!=='pos'; };
 const MO_SEEN = new Set(); let moIO = null, moView = '';
-function motionAfter(){ const main = document.getElementById('main'); if(!main) return; document.body.classList.toggle('mo-on', motionOk()); try{ fxApply(); }catch(e){}
+function motionAfter(){ const main = document.getElementById('main'); if(!main) return; document.body.classList.toggle('mo-on', motionOk()); try{ fxApply(); }catch(e){} try{ window.ffmAfterRender && window.ffmAfterRender(); }catch(e){}
   { let f = document.getElementById('wa-fab-h'); if(!f){ f = document.createElement('div'); f.id = 'wa-fab-h'; document.body.appendChild(f); } const h = waFab(); if(f.innerHTML !== h) f.innerHTML = h; }
   { const k = S.view+'|'+(S.pid||'')+'|'+(S.aid||''); if(window._moView !== k){ const first = window._moView === undefined; window._moView = k; if(!first && motionOk()){ main.classList.remove('mo-page'); void main.offsetWidth; main.classList.add('mo-page'); } } } if(!motionOk()) return; moSplitTitle(); moTilt();
   if(moView !== S.view+'|'+(S.pid||'')+'|'+(S.cat||'')){ moView = S.view+'|'+(S.pid||'')+'|'+(S.cat||''); main.classList.remove('mo-view'); void main.offsetWidth; main.classList.add('mo-view'); }
