@@ -94,7 +94,7 @@ body.mo-on .hero-mark span{animation:hmWave 5s ease-in-out infinite; animation-d
 @keyframes hmIn{from{opacity:0; transform:translateY(26px) scale(.92)}}
 @keyframes hmWave{0%,18%,100%{transform:none} 6%{transform:translateY(-14px) rotate(-4deg)} 12%{transform:translateY(2px)}}
 @media (max-width:520px){.hero-mark{font-size:clamp(28px,9.2vw,56px); padding-top:10px}}
-#main.mo-page{animation:moPage .5s cubic-bezier(.2,.7,.2,1) both}
+#main.mo-page{animation:moPage .5s cubic-bezier(.2,.7,.2,1) backwards}
 @keyframes moPage{from{opacity:0; transform:translateY(14px)}}
 body.mo-on .card .thumb img{animation:kb 16s ease-in-out infinite alternate}
 body.mo-on .card:nth-child(2n) .thumb img{animation-delay:-5s} body.mo-on .card:nth-child(3n) .thumb img{animation-delay:-11s}
@@ -282,6 +282,23 @@ tr.mv-tr td:first-child{box-shadow:inset 3px 0 0 var(--indigo)}
 .gal-main img{width:100%; height:100%; object-fit:contain}
 .gal-main.emoji{background:var(--surface)}
 .gal-wrap{position:relative}
+.gal-main>.gal-v{background:#000; position:relative}
+.gal-v .vid{position:absolute; inset:0; margin:0; max-width:none; border:0; border-radius:0; aspect-ratio:auto}
+.gal-v video{position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000}
+.gal-v .face .vt{font-size:14px}
+.gal-vbadge{position:absolute; top:12px; left:12px; z-index:2; background:rgba(20,16,10,.7); color:#fff; font-size:12.5px; font-weight:700; padding:6px 10px; border-radius:999px; pointer-events:none}
+.gal-th button{position:relative}
+.gal-th .th-play{position:absolute; inset:0; display:grid; place-items:center; color:#fff; font-size:20px; background:rgba(0,0,0,.35); text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.gal-th button.is-vid:not(:has(img)){background:#111}
+.bb-wa{display:none}
+@media (max-width:760px){
+  .buybar.has-wa{flex-wrap:wrap; row-gap:8px}
+  .buybar .bb-wa{display:flex; flex:1 1 100%; justify-content:center; gap:8px; padding:11px 16px}
+  .bb-wa svg{width:20px; height:20px}
+  body:has(.buybar.has-wa) #ai-fab{bottom:calc(198px + env(safe-area-inset-bottom,0px))}
+  body:has(.buybar.has-wa) #ai-tease{bottom:calc(266px + env(safe-area-inset-bottom,0px))}
+  body:has(.buybar.has-wa) .pdp-wrap{padding-bottom:150px}
+}
 .gal-nav{position:absolute; top:50%; z-index:3; width:44px; height:44px; margin-top:-22px; border-radius:50%; border:0; background:rgba(20,16,10,.62); color:#fff; display:grid; place-items:center; cursor:pointer; box-shadow:0 4px 14px rgba(0,0,0,.3); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); transition:transform .15s, background .15s}
 .gal-nav svg{width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round}
 .gal-nav:hover{background:rgba(20,16,10,.8)} .gal-nav:active{transform:scale(.92)}
@@ -290,8 +307,10 @@ tr.mv-tr td:first-child{box-shadow:inset 3px 0 0 var(--indigo)}
 .gal-dots{position:absolute; left:0; right:0; bottom:12px; z-index:3; display:flex; justify-content:center; gap:6px; pointer-events:none}
 .gal-dots i{width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.6); box-shadow:0 0 0 1px rgba(0,0,0,.25); transition:width .25s, background .25s}
 .gal-dots i.on{width:20px; border-radius:4px; background:#E3C27E}
-.gal-hint{position:absolute; left:50%; bottom:32px; transform:translateX(-50%); z-index:3; white-space:nowrap; background:rgba(20,16,10,.72); color:#fff; font-size:12.5px; font-weight:600; padding:6px 12px; border-radius:999px; pointer-events:none; transition:opacity .4s}
+.gal-hint{position:absolute; left:50%; top:12px; transform:translateX(-50%); z-index:3; white-space:nowrap; background:rgba(20,16,10,.72); color:#fff; font-size:12.5px; font-weight:600; padding:6px 12px; border-radius:999px; pointer-events:none; transition:opacity .4s}
 .gal-wrap.seen .gal-hint{opacity:0}
+.gal-wrap.on-vid .gal-dots,.gal-wrap.on-vid .gal-hint{display:none}
+.gal-wrap.on-vid .gal-nav{top:42%}
 body.mo-on .gal-wrap:not(.seen) .gal-nav.next{animation:galNudge 1.6s ease-in-out 3}
 @keyframes galNudge{50%{transform:translateX(4px)}}
 .gal-wrap .gal-main .ov{bottom:34px}
@@ -2532,7 +2551,8 @@ function galEnhance(){ document.querySelectorAll('.gal-main').forEach(g=>{ const
   const idx = () => Math.round(g.scrollLeft / Math.max(1, g.clientWidth));
   const go = k => { const i = (k + n) % n; g.scrollTo({left: g.clientWidth*i, behavior: Math.abs(i-idx())>1 && motionOk() ? 'auto' : 'smooth'}); };
   const upd = () => { const i = Math.min(n-1, Math.max(0, idx())); w.querySelector('.gal-count').textContent = `${i+1} / ${n}`; w.querySelectorAll('.gal-dots i').forEach((d,k)=>d.classList.toggle('on', k===i));
-    const th = w.parentNode.querySelectorAll('.gal-th button'); th.forEach((b,k)=>b.setAttribute('aria-current', String(k===i))); th[i] && th[i].scrollIntoView({block:'nearest', inline:'nearest'}); if(i) w.classList.add('seen'); };
+    const th = w.parentNode.querySelectorAll('.gal-th button'); th.forEach((b,k)=>b.setAttribute('aria-current', String(k===i))); th[i] && th[i].scrollIntoView({block:'nearest', inline:'nearest'}); if(i) w.classList.add('seen');
+    const cur = g.children[i]; w.classList.toggle('on-vid', !!(cur && cur.classList.contains('gal-v'))); g.querySelectorAll('video').forEach(v=>{ if(!cur || !cur.contains(v)) try{ v.pause(); }catch(e){} }); };
   w.querySelector('.prev').onclick = e => { e.stopPropagation(); go(idx()-1); w.classList.add('seen'); };
   w.querySelector('.next').onclick = e => { e.stopPropagation(); go(idx()+1); w.classList.add('seen'); };
   let t = 0; g.addEventListener('scroll', ()=>{ cancelAnimationFrame(t); t = requestAnimationFrame(upd); }, {passive:true});
@@ -3302,6 +3322,13 @@ function warmVideo(kind){ const hosts = {YouTube:['https://www.youtube-nocookie.
   hosts.forEach(h=>{ if(document.querySelector(`link[rel=preconnect][href="${h}"]`)) return; const l = document.createElement('link'); l.rel = 'preconnect'; l.href = h; document.head.appendChild(l); }); }
 document.addEventListener('pointerover', e=>{ const b = e.target.closest && e.target.closest('[data-a="lpPlay"]'); if(b) warmVideo(b.dataset.k); }, {passive:true});
 document.addEventListener('touchstart', e=>{ const b = e.target.closest && e.target.closest('[data-a="lpPlay"]'); if(b) warmVideo(b.dataset.k); }, {passive:true});
+/* La vidéo du produit glissée dans la galerie, juste après la première photo */
+function galVideo(p, poster){ const vf = parseVideo(p.lpVideoFile), vl = parseVideo(p.lpVideo), v = (vf && !vf.short) ? vf : vl; if(!v || v.short || v.page) return '';
+  const t = esc(p.lpVideoTitle||'Voir '+p.name+' en vidéo'), bg = v.thumb || poster;
+  const inner = v.file ? `<video ${v.hls?`data-hls="${esc(v.file)}"`:`src="${esc(v.file)}"`} controls playsinline preload="none" ${bg?`poster="${esc(bg)}"`:''}></video>`
+    : v.link ? `<a class="face" href="${esc(v.link)}" target="_blank" rel="noopener" style="background-image:url('${esc(bg)}')"><span class="play">▶</span><span class="vt">${t} · sur ${esc(v.kind)} ↗</span></a>`
+    : `<button class="face" data-a="lpPlay" data-v="${esc(v.kind==='YouTube'||v.kind==='Vimeo' ? v.embed : v.embed.replace(/([?&])autoplay=(0|false)/,'$1autoplay=1'))}" data-k="${esc(v.kind)}" style="background-image:url('${esc(bg)}')" aria-label="Lire la vidéo"><span class="play">▶</span><span class="vt">${t}</span></button>`;
+  return `<div class="gal-v"><div class="vid">${inner}</div><span class="gal-vbadge">🎬 Vidéo</span></div>`; }
 function videoBlock(p){
   const vf = parseVideo(p.lpVideoFile), vl = parseVideo(p.lpVideo), v = (vf && !vf.short) ? vf : vl; if(!v || v.short) return '';
   const alsoLink = vf && vl && !vl.short && !vl.file ? `<p class="small muted" style="text-align:center;margin:10px 0 0">Voir aussi sur <a href="${esc(p.lpVideo)}" target="_blank" rel="noopener" style="color:var(--indigo);font-weight:700">${esc(vl.kind)} ↗</a></p>` : '';
@@ -4174,9 +4201,11 @@ function viewProduct(){
   const pays = enabledProcs().map(([k])=>PROCESSORS[k].name);
   const q = Math.max(1, S.pqty||1), out = p.stock<=0;
   if(!isPartner(p)) queueGiftHow(p);
-  const gal = imgs.length
-    ? `<div class="gal-main" id="gal">${imgs.map((src,i)=>`<div><img src="${esc(src)}" alt="${esc(p.name)} — photo ${i+1}" ${i?'loading="lazy"':''}>${photoOverlay(p, true)}</div>`).join('')}</div>
-       ${imgs.length>1?`<div class="gal-th" role="group" aria-label="Photos">${imgs.map((src,i)=>`<button data-a="galGo" data-i="${i}" aria-current="${i===0}" aria-label="Photo ${i+1}"><img src="${esc(src)}" alt=""></button>`).join('')}</div>`:''}`
+  const gv = galVideo(p, imgs[0]||''), slides = imgs.map((src,i)=>({src, html:`<div><img src="${esc(src)}" alt="${esc(p.name)} — photo ${i+1}" ${i?'loading="lazy"':''}>${photoOverlay(p, true)}</div>`}));
+  if(gv) slides.splice(Math.min(1, slides.length), 0, {video:true, src:imgs[0]||'', html:gv});
+  const gal = slides.length
+    ? `<div class="gal-main" id="gal">${slides.map(x=>x.html).join('')}</div>
+       ${slides.length>1?`<div class="gal-th" role="group" aria-label="Photos et vidéo">${slides.map((x,i)=>`<button data-a="galGo" data-i="${i}" aria-current="${i===0}" aria-label="${x.video?'Vidéo':'Photo '+(i+1)}" ${x.video?'class="is-vid"':''}>${x.src?`<img src="${esc(x.src)}" alt="">`:''}${x.video?'<span class="th-play">▶</span>':''}</button>`).join('')}</div>`:''}`
     : `<div class="gal-main emoji"><div>${esc(p.emoji||'📦')}</div></div>`;
   return `<div class="pdp-wrap">
   <nav class="crumb" aria-label="Fil d’Ariane"><button data-a="go" data-v="shop">← Boutique</button><span>›</span><button data-a="pdpCat" data-v="${esc(p.category)}">${esc(p.category)}</button></nav>
@@ -4191,9 +4220,8 @@ function viewProduct(){
       ${p.bulkMin>1&&p.bulkPrice>0?`<p class="bulk" style="font-size:14px;margin:10px 0 0">Achat groupé : ${fmt(p.bulkPrice)} l’unité dès ${p.bulkMin} unités</p>`:''}
       ${hasVar(p)?optionPicker(p):''}
       ${dealPdp(p)}<p style="margin:14px 0 0">${isPartner(p)?'':isDs(p)?dsPill(p):out?'<span class="pill bad">Rupture de stock</span> <button class="btn primary sm" data-a="watch" data-v="stock" data-id="'+p.id+'" style="margin-left:6px">🔔 Prévenez-moi du retour</button>':hasVar(p)&&selVariant(p)?`<span class="pill ${selVariant(p).stock>0?'ok':'bad'}">${selVariant(p).stock>0?`En stock · ${selVariant(p).stock}`:'Cette variante est épuisée'}</span>`:`<span class="pill ok">En stock</span>`}</p>
-      ${isPartner(p)?partnerBox(p):out?'':`<div class="pdp-buy"><div class="qty big"><button data-a="pdpQty" data-d="-1" aria-label="Moins">−</button><span>${q}</span><button data-a="pdpQty" data-d="1" aria-label="Plus">+</button></div>
-        <button class="btn primary btn-live" data-a="pdpAdd">Ajouter au panier</button><button class="btn ghost" data-a="pdpBuy">Acheter maintenant</button></div>
-        ${shopWa()?`<button class="btn wa btn-live" data-a="waProduct" data-id="${p.id}" style="margin-top:10px;width:100%">${WA_ICON}Commander ce produit sur WhatsApp</button>`:''}`}
+      ${isPartner(p)?partnerBox(p):out?'':`${shopWa()?`<button class="btn wa btn-live" data-a="waProduct" data-id="${p.id}" style="margin-top:14px;width:100%">${WA_ICON}Commander sur WhatsApp</button>`:''}<div class="pdp-buy"><div class="qty big"><button data-a="pdpQty" data-d="-1" aria-label="Moins">−</button><span>${q}</span><button data-a="pdpQty" data-d="1" aria-label="Plus">+</button></div>
+        <button class="btn primary btn-live" data-a="pdpAdd">Ajouter au panier</button><button class="btn ghost" data-a="pdpBuy">Acheter maintenant</button></div>`}
       ${reviewPeek(p)}${isPartner(p)?'':giftBanner(p)}
       <div ${isPartner(p)?'hidden':''}><div class="trust-box"><div><span>🚚</span><span><b>Livraison à ${esc(st.city)}</b> ${st.freeFrom?`Offerte dès ${fmt(st.freeFrom)} d’achat, sinon ${fmt(st.deliveryFee)}. `:''}Retrait en boutique possible.</span></div>
         <div><span>💳</span><span><b>Paiement sécurisé</b>${esc(pays.join(', ')||'À la livraison')}${payRow(false)}</span></div>
@@ -4211,7 +4239,7 @@ function viewProduct(){
   ${reviewsSection(p)}
   ${(()=>{ const ar = pubArticles().filter(a=>(a.productIds||[]).includes(p.id) || new RegExp('\\[\\[produit:'+p.id+'\\]\\]').test(a.body||'')).slice(0,3); return ar.length ? `<section class="pdp-sec"><h2>Nos conseils sur ce produit</h2><div class="blog-grid">${ar.map(artCard).join('')}</div></section>` : ''; })()}
   ${related.length?`<section class="pdp-sec"><h2>Dans la même catégorie</h2><div class="related">${related.map(miniCard).join('')}</div></section>`:''}
-  ${isPartner(p)?`<div class="buybar"><span class="muted small">${esc(partnerName(p))}</span>${partnerBtn(p,'primary')}</div>`:out?'':`<div class="buybar"><span class="price">${fmt(p.price)}</span><button class="btn primary" data-a="pdpAdd">Ajouter au panier</button></div>`}
+  ${isPartner(p)?`<div class="buybar"><span class="muted small">${esc(partnerName(p))}</span>${partnerBtn(p,'primary')}</div>`:out?'':`<div class="buybar${shopWa()?' has-wa':''}">${shopWa()?`<button class="btn wa bb-wa" data-a="waProduct" data-id="${p.id}">${WA_ICON}Commander sur WhatsApp</button>`:''}<span class="price">${fmt(p.price)}</span><button class="btn primary" data-a="pdpAdd">🛒 Ajouter au panier</button></div>`}
   </div>`;
 }
 
