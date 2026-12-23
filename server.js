@@ -1191,6 +1191,12 @@ app.post('/api/meta/webhook', express.json({ limit: '1mb', verify: (req, res, bu
   if (!channel) return;
   for (const e of (b.entry || []).slice(0, 20)) for (const ev of (e.messaging || []).slice(0, 20)) socHandle(ev, channel).catch(err => console.warn('Webhook Meta :', err.message));
 });
+/* Lien court vers les réglages Webhooks de l'application Meta : foufouni-market.com/meta */
+let metaAppId = '';
+app.get('/meta', h(async (req, res) => {
+  if (!metaAppId) { const c = socCfg(); if (c.pageToken) { try { const r = await graph('app', { fields: 'id', access_token: c.pageToken }, 'GET'); if (r && /^\d+$/.test(String(r.id))) metaAppId = String(r.id); } catch (e) {} } }
+  res.set('Cache-Control', 'no-store').redirect(302, metaAppId ? `https://developers.facebook.com/apps/${metaAppId}/messenger/settings/` : 'https://developers.facebook.com/apps/');
+}));
 /* Message au client quand l'équipe valide ou annule une commande prise par le vendeur automatique */
 async function socOrderUpdate(o, kind) {
   const s = o.social; if (!s) return; const conv = getDoc('social-convs', s.conv); if (!conv) return; conv.id = s.conv;
