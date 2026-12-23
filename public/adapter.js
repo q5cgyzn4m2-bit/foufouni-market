@@ -190,7 +190,14 @@
     if (window.__ffmNewRef && !me) api('POST', '/api/aff/click', { code: window.__ffmNewRef }).catch(() => {});
     if (window.__ffmNewSrc && !me) api('POST', '/api/visit', { src: window.__ffmNewSrc }).catch(() => {});
     affSpace(); driverSpace();
-    try { if (new URLSearchParams(location.search).get('panier') && !me) { history.replaceState(null, '', location.pathname); setTimeout(openCart, 400); } } catch (e) {}
+    try { const pk = new URLSearchParams(location.search).get('panier');
+      if (pk && !me) { history.replaceState(null, '', location.pathname);
+        /* lien de relance /?panier=ID : on remet les articles dans le panier, même sur un autre téléphone ou navigateur */
+        if (/^[a-z0-9]{8,40}$/.test(pk) && pk !== cartId) { try { const r = await api('GET', '/api/carts/' + pk + '/items'); let n = 0;
+            for (const it of (r.items || [])) { if (it.bundle) { if (!S.cart.some(l => l.b === it.bundle)) { S.cart.push({ b: it.bundle, qty: it.qty }); n++; } continue; }
+              if (!S.products.some(p => p.id === it.id)) continue; if (S.cart.some(l => l.id === it.id && !l.b && (l.v || '') === (it.v || ''))) continue; S.cart.push(it.v ? { id: it.id, qty: it.qty, v: it.v } : { id: it.id, qty: it.qty }); n++; }
+            if (n) { cartId = pk; try { localStorage.setItem('ffm-cart-id', pk); } catch (e) {} saveCart(); schedule(); } } catch (e) {} }
+        setTimeout(openCart, 400); } } catch (e) {}
     setupAssistant();
   };
 
@@ -294,7 +301,7 @@
       @media (prefers-reduced-motion:reduce){.ai-dots i,.ai-dot{animation:none}#ai-tease{transition:none}}`;
     document.head.appendChild(css);
     const fab = document.createElement('button'); fab.id = 'ai-fab'; fab.innerHTML = avHTML(38, true) + '<span>Besoin d’aide ?</span>'; fab.setAttribute('aria-label', 'Discuter avec l’assistante');
-    fab.onclick = () => { AI.open = true; aiDraw(); }; document.body.appendChild(fab);
+    fab.onclick = () => { AI.open = true; aiDraw(); }; fab.hidden = !aiPublic(); document.body.appendChild(fab);
     const box = document.createElement('div'); box.id = 'ai-box'; document.body.appendChild(box);
     box.addEventListener('click', e => {
       const t = e.target.closest('[data-ai],[data-ai-q],[data-ai-p],[data-ai-do]'); if (!t) return;
@@ -423,6 +430,8 @@
   window.deleteVideo = file => api('DELETE', '/api/admin/video/' + encodeURIComponent(file)).catch(() => {});
   window.seoAI = pid => api('POST', '/api/admin/ai/seo', { productId: pid });
   window.anglesAI = body => api('POST', '/api/admin/ai/angles', body);
+  window.identifyAI = body => api('POST', '/api/admin/ai/identify', body);
+  window.weeklyReport = () => api('GET', '/api/admin/weekly');
   window.descAI = (pid, draft, save) => api('POST', '/api/admin/ai/desc', { productId: pid || '', draft: draft || null, save: !!save });
   window.articleAI = body => api('POST', '/api/admin/ai/article', body);
   window.findOrder = (number, phone) => api('POST', '/api/orders/find', { number, phone });

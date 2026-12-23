@@ -914,6 +914,17 @@ button.gp{cursor:pointer}
 .side button{border:0; background:none; text-align:left; padding:10px 14px; border-radius:var(--r-s); font-weight:600; color:var(--muted); display:flex; justify-content:space-between; align-items:center}
 .side button[aria-current="page"]{background:var(--surface); color:var(--ink); box-shadow:inset 3px 0 0 var(--saffron)}
 .side-groups{display:none}
+.vz{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:14px}
+.vz .panel{margin:0}
+.vz-h{display:flex; justify-content:space-between; gap:10px; align-items:center}
+.vz-h h3{margin:0}
+.vz ol{padding-left:20px; line-height:1.55}
+.vz-url{display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0 4px}
+.vz-url code{flex:1 1 220px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:8px 10px; border-radius:8px; background:var(--surface-2); font-size:12.5px}
+.wk-p{display:flex; gap:12px; align-items:center; flex-wrap:wrap}
+.pf-ident{border:1px dashed #E3C27E; border-radius:14px; padding:12px 14px; margin-bottom:14px; background:color-mix(in srgb,#E3C27E 7%,transparent)}
+.pf-ident>div:first-child{display:flex; flex-direction:column; gap:2px}
+.ai-filled{box-shadow:0 0 0 2px #E3C27E!important; transition:box-shadow .4s}
 .cp-modes{display:flex; gap:8px; flex-wrap:wrap}
 .cp-chip{display:flex; gap:8px; align-items:center; border:1px solid var(--line); border-radius:999px; padding:9px 14px; cursor:pointer; font-weight:600; font-size:14px; background:var(--surface)}
 .cp-chip input{accent-color:#E3C27E}
@@ -2392,6 +2403,43 @@ async function catPdfFetch(){ const st = $('#cp-st'); if(st) st.textContent = 'P
   const r = await fetch('/api/admin/catalog.pdf?'+catPdfQuery(), {credentials:'same-origin'}); if(!r.ok){ let m = 'Le PDF n’a pas pu être créé.'; try{ m = (await r.json()).error || m; }catch(e){} throw new Error(m); }
   const b = await r.blob(), cd = r.headers.get('content-disposition')||'', fn = (/filename="([^"]+)"/.exec(cd)||[])[1] || 'catalogue.pdf'; if(st) st.textContent = `PDF prêt : ${Math.max(1, Math.round(b.size/1024))} Ko.`; return {b, fn}; }
 
+/* ===================== Visibilité : Google (Search Console, Shopping, Maps) et Facebook/Instagram Shopping ===================== */
+function paneVisi(){ const st = S.settings, base = shopUrl(), ok = b => b ? '<span class="pill ok">✓ Fait</span>' : '<span class="pill warn">À faire</span>';
+  const cp = (u, l) => `<div class="vz-url"><code>${esc(u)}</code><button class="btn sm" data-a="vzCopy" data-v="${esc(u)}">Copier</button>${l?`<a class="btn sm ghost" href="${esc(u)}" target="_blank" rel="noopener">Voir</a>`:''}</div>`;
+  const hasAddr = !!(st.address && (st.phone||st.whatsapp)), n = S.products.filter(p=>p.active!==false && p.name && !isPartner(p)).length;
+  return `<div class="toolbar"><h2>Google & Facebook</h2></div>
+  <p class="muted" style="margin-top:0">Quatre branchements gratuits pour que vos ${n} produits apparaissent sur Google (recherche, onglet Shopping, Maps) et dans les boutiques Facebook et Instagram. Votre site fournit déjà les adresses à donner : chaque branchement se fait une seule fois, ensuite tout se met à jour tout seul (prix, stocks, nouveaux produits).</p>
+  <div class="vz">
+   <div class="panel"><div class="vz-h"><h3>🔎 1. Google Recherche (Search Console)</h3>${ok(!!st.googleVerify)}</div>
+    <p class="small muted">Pour que Google connaisse toutes vos pages et vous dise sur quels mots on vous trouve.</p>
+    <ol class="small"><li>Ouvrez <a href="https://search.google.com/search-console" target="_blank" rel="noopener">search.google.com/search-console</a> › <b>Ajouter une propriété</b> › <b>Préfixe de l’URL</b> : <code>${esc(base)}</code></li>
+    <li>Choisissez <b>Balise HTML</b>, copiez le code entre guillemets après <code>content=</code>, puis collez-le dans <b>Gestion › Réglages › Société</b>, champ « Code de vérification Google », et enregistrez.</li>
+    <li>Revenez sur Google, cliquez <b>Valider</b>, puis dans <b>Sitemaps</b> ajoutez :</li></ol>${cp(base+'sitemap.xml', true)}</div>
+   <div class="panel"><div class="vz-h"><h3>🛍️ 2. Google Shopping gratuit (Merchant Center)</h3><span class="pill">Nouveau</span></div>
+    <p class="small muted">Vos produits avec photo et prix dans l’onglet <b>Shopping</b> et les images de Google, sans payer de publicité.</p>
+    <ol class="small"><li>Ouvrez <a href="https://merchants.google.com" target="_blank" rel="noopener">merchants.google.com</a> et créez le compte avec le même e-mail Google.</li>
+    <li>Pays : <b>Mali</b>, devise : <b>XOF (franc CFA)</b>. Indiquez votre site et validez-le (il est déjà prouvé si l’étape 1 est faite).</li>
+    <li><b>Produits › Sources de données › Ajouter › Fichier à une adresse (URL)</b>, collez cette adresse et choisissez une mise à jour <b>quotidienne</b> :</li></ol>${cp(base+'google-merchant.xml', true)}
+    <p class="small muted" style="margin-bottom:0">Si Google refuse le Mali pour les annonces, les « fiches gratuites » restent possibles selon les pays : Google vous l’indiquera dans le compte.</p></div>
+   <div class="panel"><div class="vz-h"><h3>📍 3. Google Maps (fiche d’établissement)</h3>${ok(hasAddr)}</div>
+    <p class="small muted">Pour apparaître quand on cherche « boutique en ligne Bamako » ou votre nom, avec vos horaires, votre numéro et les avis.</p>
+    <ol class="small"><li>Ouvrez <a href="https://business.google.com" target="_blank" rel="noopener">business.google.com</a> › <b>Ajouter votre établissement</b> : « ${esc(st.shopName)} », catégorie <b>Boutique en ligne</b> (ou « Magasin d’articles ménagers »).</li>
+    <li>Adresse : ${st.address?`<b>${esc(st.address)}, ${esc(st.city||'Bamako')}</b>`:'<b>indiquez-la d’abord dans Gestion › Société</b>'} (ou cochez « Je livre à mes clients » pour cacher l’adresse). Téléphone : <b>${esc(st.whatsapp||st.phone||'—')}</b>. Site web : <b>${esc(base)}</b>.</li>
+    <li>Google vous envoie un code de validation (SMS, appel ou vidéo). Ajoutez ensuite 5 à 10 photos de la boutique et des produits.</li>
+    <li>Demandez à vos clients livrés de laisser un avis Google : c’est ce qui fait monter la fiche.</li></ol></div>
+   <div class="panel"><div class="vz-h"><h3>📘 4. Boutique Facebook et Instagram Shopping</h3></div>
+    <p class="small muted">Vos produits dans l’onglet Boutique de la Page, et les étiquettes produits sur vos publications et reels Instagram.</p>
+    <ol class="small"><li>Ouvrez <a href="https://business.facebook.com/commerce" target="_blank" rel="noopener">business.facebook.com/commerce</a> › <b>Créer un catalogue</b> › <b>E-commerce</b>.</li>
+    <li><b>Sources de données › Flux de données › Adresse URL</b>, collez l’adresse ci-dessous, mise à jour <b>chaque jour</b>, devise <b>XOF</b> :</li></ol>${cp(base+'catalogue.csv', false)}
+    <ol class="small" start="3"><li>Reliez le catalogue à la Page foûfoûni-Market et au compte Instagram @foufounimarket (<b>Paramètres › Comptes professionnels</b>).</li>
+    <li>Sur Instagram : <b>Paramètres › Entreprise › Shopping</b>, demandez la validation. Après accord, touchez « Identifier des produits » sur vos publications.</li></ol>
+    <p class="small muted" style="margin-bottom:0">Si Meta n’ouvre pas encore Instagram Shopping au Mali, le catalogue sert quand même aux publicités dynamiques et à la boutique de la Page.</p></div>
+  </div>`; }
+
+/* Rapport de la semaine : affiché à la demande dans le tableau de bord (envoyé aussi chaque lundi à 8 h) */
+function weeklyPanel(){ if(!window.weeklyReport) return ''; return `<div class="panel wk-p"><div style="flex:1;min-width:0"><b>📊 Rapport de la semaine</b><div class="muted small">Ventes des 7 derniers jours, meilleures ventes, ruptures, produits à relancer. Envoyé aussi chaque lundi à 8 h.</div></div><button class="btn sm" data-a="weekly">Voir le rapport</button></div>`; }
+async function weeklyOpen(){ try{ const r = await window.weeklyReport();
+  $('#overlay').innerHTML = `<div class="scrim" data-a="closeAll"><div class="modal" role="dialog" aria-modal="true" aria-label="Rapport de la semaine"><div class="m-h"><h2>${esc(r.title)}</h2><button class="x" data-a="closeAll" aria-label="Fermer">×</button></div><div class="m-b">${r.lines.map(l=>`<p style="margin:0 0 10px">${esc(l)}</p>`).join('')}</div></div></div>`; }catch(e){ toast(e.message||'Rapport indisponible.'); } }
 function paneTrends(){ const l = trendsAll();
   return `<div class="panel"><h3>🔥 Produits tendance et fournisseurs</h3><p class="muted small" style="margin-top:0">Idées repérées sur TikTok, Meta et Jumia, avec un fournisseur Alibaba (prix de gros, à commander en Chine) et, si disponible, l’équivalent aux États-Unis (Supraise, à l’unité). « Créer le produit » prépare une fiche en <b>précommande</b> avec le lien du fournisseur enregistré en privé et ses photos reprises quand sa page est lisible : vérifiez, ajoutez votre prix, puis enregistrez.</p>
     <div class="fin-actions" style="margin:0 0 12px"><button class="btn primary sm" data-a="trendNew">+ Ajouter une idée (lien Alibaba, 1688, AliExpress…)</button></div>
@@ -2634,6 +2682,7 @@ function secManagerPanels(d){ const a = SEC.audit, b = SEC.bk, m = SEC.mon, st =
       <p class="muted small" style="margin:0">Bonus : si votre hébergement Render est en formule gratuite, cette visite toutes les 5 minutes empêche le site de s’endormir, donc plus d’attente de 30 secondes pour le premier client.</p>`:'<p class="muted small">Chargement…</p>'}</div>
   <div class="panel"><h3>🚫 Anti-fraude et résumé du matin</h3><div class="row"><div class="field"><label for="sf-big">Grosse commande à la livraison à vérifier à partir de (FCFA)</label><input class="input" id="sf-big" inputmode="numeric" value="${st.bigFrom||150000}"></div><div class="field"><label for="sf-max">Commandes en cours maximum par numéro</label><input class="input" id="sf-max" inputmode="numeric" value="${st.maxOpenCod||3}"></div></div>
     <label class="check-row" style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" id="sf-morning" ${st.morningOn!==false?'checked':''}> Recevoir le résumé du matin à 8 h (notification)</label>
+    <label class="check-row" style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" id="sf-weekly" ${st.weeklyOn!==false?'checked':''}> Recevoir le rapport de la semaine chaque lundi à 8 h</label>
     <p class="muted small" style="margin:0 0 10px">Les robots qui remplissent les formulaires sont bloqués automatiquement. Les grosses commandes à la livraison sont marquées « ⚠️ À appeler » : appelez le client avant d’expédier.</p><button class="btn primary sm" data-a="sfSave">Enregistrer</button></div>`;
 }
 async function secAction(a, el, id){
@@ -2653,7 +2702,7 @@ async function secAction(a, el, id){
     else if(a==='auSearch'){ S.auF = $('#au-q').value.trim(); SEC.at = 0; secLoad(true); }
     else if(a==='bkNow'){ el.disabled = true; el.textContent = 'Sauvegarde…'; const r = await api('POST','/backups',{}); toast(`💾 Sauvegarde faite (${(r.size/1e6).toFixed(1).replace('.',',')} Mo)`); SEC.at = 0; secLoad(true); }
     else if(a==='bkRestore'){ const v = prompt('Restaurer cette sauvegarde remplace les données actuelles (une copie de l’état actuel est faite avant). Tapez RESTAURER pour confirmer.'); if(v!=='RESTAURER') return; el.disabled = true; const r = await api('POST','/backups/'+encodeURIComponent(id)+'/restore',{confirm:v}); toast(`♻️ ${r.n} éléments restaurés`); setTimeout(()=>location.reload(), 1200); }
-    else if(a==='sfSave'){ const s2 = structuredClone(S.settings); s2.bigFrom = Math.max(0, parseInt(($('#sf-big').value||'').replace(/\s/g,''))||150000); s2.maxOpenCod = Math.max(1, Math.min(20, parseInt($('#sf-max').value)||3)); s2.morningOn = $('#sf-morning').checked; await put('settings','main',s2); S.settings = s2; toast('Réglages enregistrés'); schedule(); }
+    else if(a==='sfSave'){ const s2 = structuredClone(S.settings); s2.bigFrom = Math.max(0, parseInt(($('#sf-big').value||'').replace(/\s/g,''))||150000); s2.maxOpenCod = Math.max(1, Math.min(20, parseInt($('#sf-max').value)||3)); s2.morningOn = $('#sf-morning').checked; s2.weeklyOn = $('#sf-weekly') ? $('#sf-weekly').checked : true; await put('settings','main',s2); S.settings = s2; toast('Réglages enregistrés'); schedule(); }
   }catch(e){ const er = $('#sec-err'); if(er && a==='sec2faEnable') er.textContent = e.message; else toast(e.message||'Action impossible.'); if(el){ el.disabled = false; } }
 }
 
@@ -6179,8 +6228,8 @@ function paneTransport(){
   ${Object.keys(CITIES).map(k=>`<datalist id="tr-cities-${k}">${CITIES[k].map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join('')}
   <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" data-a="trAddCar">+ Ajouter une compagnie</button>${CARRIER_SUGG.some(([n])=>!list.some(c=>normCity(c.name)===normCity(n)))?'<button class="btn ghost" data-a="trSugg">📋 Ajouter des compagnies connues (à vérifier)</button>':''}<button class="btn primary" data-a="trSave">Enregistrer</button></div>`;
 }
-const ADMIN_GROUPS = [['pilot','📊 Pilotage',['dash','orders','carts','alerts']],['cat','📦 Catalogue',['products','stock','bundles','catalog','plan','trends','ds']],['mkt','📣 Marketing',['promos','affiliates','reviews','blog','studio','social','audience','pub']],['cli','💬 Clients',['pros','msgr']],['set','⚙️ Réglages',['company','payments','transport','team','secu']]];
-const TABS = [['dash','Tableau de bord'],['products','Produits'],['stock','Stock & inventaire'],['bundles','Lots'],['orders','Commandes'],['ds','Dropshipping'],['trends','Tendances'],['catalog','Catalogue PDF'],['plan','Plan du magasin'],['msgr','Messenger et Instagram'],['secu','Sécurité'],['promos','Codes promo'],['affiliates','Ambassadeurs'],['reviews','Avis clients'],['blog','Conseils (blog)'],['studio','Studio réseaux'],['audience','Clients & retargeting'],['pros','Clients pro'],['pub','Rentabilité pub'],['alerts','Alertes clients'],['carts','Assistant & paniers'],['company','Société'],['social','Calendrier réseaux'],['transport','Transport'],['payments','Paiements'],['team','Équipe']];
+const ADMIN_GROUPS = [['pilot','📊 Pilotage',['dash','orders','carts','alerts']],['cat','📦 Catalogue',['products','stock','bundles','catalog','plan','trends','ds']],['mkt','📣 Marketing',['promos','affiliates','reviews','blog','studio','social','audience','visi','pub']],['cli','💬 Clients',['pros','msgr']],['set','⚙️ Réglages',['company','payments','transport','team','secu']]];
+const TABS = [['dash','Tableau de bord'],['products','Produits'],['stock','Stock & inventaire'],['bundles','Lots'],['orders','Commandes'],['ds','Dropshipping'],['trends','Tendances'],['catalog','Catalogue PDF'],['visi','Google & Facebook'],['plan','Plan du magasin'],['msgr','Messenger et Instagram'],['secu','Sécurité'],['promos','Codes promo'],['affiliates','Ambassadeurs'],['reviews','Avis clients'],['blog','Conseils (blog)'],['studio','Studio réseaux'],['audience','Clients & retargeting'],['pros','Clients pro'],['pub','Rentabilité pub'],['alerts','Alertes clients'],['carts','Assistant & paniers'],['company','Société'],['social','Calendrier réseaux'],['transport','Transport'],['payments','Paiements'],['team','Équipe']];
 /* --- Gestion › Conseils --- */
 function blogIdeas(){
   const city = S.settings.city||'Bamako', live = S.products.filter(p=>p.active!==false), cats = [...new Set(live.map(p=>p.category).filter(Boolean))];
@@ -6267,7 +6316,7 @@ function articleForm(a0){
 }
 function viewAdmin(){
   const pending = S.orders.filter(o=>o.status==='en_attente'||(o.status==='payee'&&!o.stockApplied)).length;
-  const panes = {dash:paneDash, products:paneProducts, stock:paneStock, bundles:paneBundles, orders:paneOrders, ds:paneDs, trends:paneTrends, catalog:paneCatalog, plan:panePlan, msgr:paneMsgr, secu:paneSecu, promos:panePromos, affiliates:paneAffiliates, reviews:paneReviews, blog:paneBlog, studio:paneStudio, audience:paneAudience, pub:panePub, pros:panePros, company:paneCompany, social:paneSocial, transport:paneTransport, alerts:()=>watchersPanel()+(window.paneAlerts?window.paneAlerts():''), carts:()=>window.paneCarts?window.paneCarts():'', payments:panePayments, team:paneTeam};
+  const panes = {dash:paneDash, products:paneProducts, stock:paneStock, bundles:paneBundles, orders:paneOrders, ds:paneDs, trends:paneTrends, catalog:paneCatalog, visi:paneVisi, plan:panePlan, msgr:paneMsgr, secu:paneSecu, promos:panePromos, affiliates:paneAffiliates, reviews:paneReviews, blog:paneBlog, studio:paneStudio, audience:paneAudience, pub:panePub, pros:panePros, company:paneCompany, social:paneSocial, transport:paneTransport, alerts:()=>watchersPanel()+(window.paneAlerts?window.paneAlerts():''), carts:()=>window.paneCarts?window.paneCarts():'', payments:panePayments, team:paneTeam};
   const vis = TABS.filter(([k])=>(!['alerts','carts'].includes(k)||isServer()) && (k!=='pub'||isGerant())), lab = Object.fromEntries(vis);
   const groups = ADMIN_GROUPS.map(([g,gl,ks])=>[g,gl,ks.filter(k=>lab[k])]).filter(x=>x[2].length);
   const rest = vis.map(t=>t[0]).filter(k=>!groups.some(x=>x[2].includes(k))); if(rest.length) groups[groups.length-1][2].push(...rest);
@@ -6360,7 +6409,7 @@ function affPanel(){
   const rows = ps.map(p=>{ const c = S.affClicks.find(x=>x.id===p.id)||{}; return {p, m:Object.entries(c.days||{}).filter(([k])=>k>=d30).reduce((t,[,n])=>t+n,0), all:c.count||0}; }).sort((a,b)=>b.m-a.m);
   return `<div class="panel tbl-wrap"><h3>🔗 Liens partenaires · 30 derniers jours</h3><p class="muted small" style="margin:-4px 0 10px">${isServer()?`${rows.reduce((t,r)=>t+r.m,0)} clics vers les sites partenaires. Les ventes et commissions se consultent sur votre compte Amazon Partenaires ou AliExpress.`:'Les clics sont comptés sur la version Render.'}</p>
     <table><thead><tr><th>Produit</th><th>Site</th><th style="text-align:right">Clics (30 j)</th><th style="text-align:right">Total</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(r.p.name)}</b></td><td>${esc(partnerName(r.p))}</td><td style="text-align:right">${r.m}</td><td style="text-align:right">${r.all}</td></tr>`).join('')}</tbody></table></div>`; }
-function paneDash(){ return sec2faBanner() + morningPanel() + paneDashBase() + lpStatsPanel() + affPanel(); }
+function paneDash(){ return sec2faBanner() + morningPanel() + weeklyPanel() + paneDashBase() + lpStatsPanel() + affPanel(); }
 function paneDashBase(){
   const valid = S.orders.filter(o=>o.status!=='annulee' && o.status!=='en_attente');
   const revenue = valid.reduce((s,o)=>s+o.total,0);
@@ -6498,6 +6547,9 @@ function productForm(p){
         <p class="muted small" style="margin:8px 0 0">Jusqu’à 8 photos. La première est la photo principale (★ pour en choisir une autre). Carrées de préférence, produit centré sur fond uni.</p>
         <div class="field" style="margin-top:10px"><label for="pf-emoji">Icône si pas de photo</label><input class="input" id="pf-emoji" value="${esc(p.emoji)}" maxlength="4"></div></div>
       <div style="flex:1 1 320px">
+        ${window.identifyAI?`<div class="pf-ident"><div><b>📸 Fiche automatique</b><span class="muted small">Ajoutez les photos, l’IA propose le nom, la catégorie, la description, les points forts et les légendes. Il ne reste qu’à mettre le prix.</span></div>
+          <div class="row" style="gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><input class="input" id="pf-ihint" placeholder="Indice facultatif (ex. ventilateur, 16 pouces)" maxlength="120" style="flex:1 1 180px"><button type="button" class="btn primary sm" id="pf-ident" style="flex:0 0 auto">✨ Remplir depuis les photos</button></div>
+          <p class="small" id="pf-ident-st" style="margin:6px 0 0;min-height:1em"></p></div>`:''}
         <div class="field"><label for="pf-name">Nom du produit</label><input class="input" id="pf-name" value="${esc(p.name)}"></div>
         <details class="panel" style="padding:12px 14px;margin:0 0 14px" ${isPartner(p)?'open':''}><summary style="cursor:pointer;font-weight:800">🔗 Produit partenaire (lien d’affiliation)</summary>
           <p class="muted small" style="margin:8px 0 10px">Pour un produit que vous ne vendez pas vous-même : le bouton « Voir sur Amazon ↗ » remplace l’ajout au panier, et vous touchez une commission sur les achats. Le prix saisi plus bas devient un prix indicatif (0 = « Voir le prix »).</p>
@@ -6587,6 +6639,18 @@ function productForm(p){
   const capShrink = src => new Promise(res=>{ if(!src){ res(''); return; } const im = new Image(); im.crossOrigin = 'anonymous';
     im.onload = ()=>{ try{ const k = Math.min(1, 640/Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth*k); c.height = Math.round(im.naturalHeight*k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.82)); }catch(e){ res(''); } };
     im.onerror = ()=>res(''); im.src = /^\/img\/p\//.test(src) ? src.replace(/([?&]w=)\d+/, '$1640') : src; });
+  if($('#pf-ident')) $('#pf-ident').onclick = async e=>{ e.preventDefault(); const btn = e.currentTarget, st = $('#pf-ident-st');
+    if(!items.length){ st.textContent = '📷 Ajoutez d’abord une ou plusieurs photos du produit (à gauche).'; return; }
+    btn.disabled = true; st.textContent = `L’IA regarde ${items.length>6?6:items.length} photo${items.length>1?'s':''}… (10 à 30 secondes)`;
+    try{ const photos = await Promise.all(items.slice(0,6).map(it=>capShrink(it.data||it.src)));
+      const r = await window.identifyAI({images:photos, hint:($('#pf-ihint')?.value||'').trim()}), done = [], kept = [];
+      const put = (sel, val, label)=>{ const el = $(sel); if(!el || !val) return; if(String(el.value||'').trim()){ kept.push(label); return; } el.value = val; el.dispatchEvent(new Event('input',{bubbles:true})); el.classList.add('ai-filled'); setTimeout(()=>el.classList.remove('ai-filled'), 2500); done.push(label); };
+      put('#pf-name', r.name, 'nom'); put('#pf-cat', r.category, 'catégorie'); put('#pf-desc', r.description, 'description'); put('#pf-hl', (r.highlights||[]).join('\n'), 'points forts');
+      let nc = 0; (r.captions||[]).forEach((c,i)=>{ if(items[i] && c && (c.t||c.d) && !String(items[i].cap.t||'').trim() && !String(items[i].cap.d||'').trim()){ items[i].cap = {t:c.t||'', d:c.d||''}; nc++; } }); if(nc){ drawCaps(); done.push(nc+' légende'+(nc>1?'s':'')); }
+      st.innerHTML = (done.length ? `✅ Rempli : ${esc(done.join(', '))}.` : 'Rien à remplir.') + (kept.length ? ` <span class="muted">Déjà rempli, non modifié : ${esc(kept.join(', '))}.</span>` : '') + (r.confidence==='faible' ? ' <b>⚠️ L’IA n’est pas sûre : vérifiez bien.</b>' : '') + ' Mettez le prix et le stock, relisez, puis enregistrez.';
+      if(!$('#pf-price')?.value) $('#pf-price')?.focus(); }
+    catch(x){ st.textContent = '❌ ' + (x.message||'Reconnaissance impossible.'); }
+    btn.disabled = false; };
   if($('#pf-capai')) $('#pf-capai').onclick = async e=>{ e.preventDefault(); const btn = e.currentTarget, st = $('#pf-capai-st');
     if(!items.length){ st.textContent = 'Ajoutez d’abord des photos.'; return; }
     const empty = items.map((it,i)=>(!String(it.cap.t||'').trim() && !String(it.cap.d||'').trim()) ? i : -1).filter(i=>i>=0), todo = empty.length ? empty : items.map((_,i)=>i);
@@ -7595,6 +7659,8 @@ document.addEventListener('click', async e=>{
     case 'cpPick': { const c = catPdfState(); c.ids = el.checked ? [...new Set([...c.ids, el.dataset.id])] : c.ids.filter(x=>x!==el.dataset.id); schedule(); break; }
     case 'cpAll': { const c = catPdfState(), qq = (c.q||'').toLowerCase(); c.ids = [...new Set([...c.ids, ...S.products.filter(p=>p.name && !isPartner(p) && (!qq || (p.name+' '+(p.category||'')).toLowerCase().includes(qq))).map(p=>p.id)])]; schedule(); break; }
     case 'cpNone': catPdfState().ids = []; schedule(); break;
+    case 'weekly': weeklyOpen(); break;
+    case 'vzCopy': try{ await navigator.clipboard.writeText(el.dataset.v); toast('Adresse copiée'); }catch(err){ prompt('Copiez cette adresse :', el.dataset.v); } break;
     case 'cpOne': { e.preventDefault(); const c = catPdfState(); const q = new URLSearchParams({ids:el.dataset.id, layout:'fiche'}); if(!c.prices) q.set('prices','0'); if(c.pro) q.set('pro','1'); window.open('/api/admin/catalog.pdf?'+q, '_blank'); break; }
     case 'cpOpen': window.open('/api/admin/catalog.pdf?'+catPdfQuery(), '_blank'); break;
     case 'cpDl': { const a2 = document.createElement('a'); a2.href = '/api/admin/catalog.pdf?'+catPdfQuery(true); a2.download = ''; document.body.appendChild(a2); a2.click(); a2.remove(); break; }

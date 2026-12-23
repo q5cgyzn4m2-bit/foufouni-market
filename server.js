@@ -1848,7 +1848,8 @@ app.post('/api/carts', h(async (req, res) => {
   const changed = !prev || prev.value !== value || prev.count !== count;
   let pushId = prev?.pushId || '';
   if (b.push && /^https:\/\//.test(String(b.push))) { const pidh = await WP.subId(String(b.push)); if (getDoc('push-subs', pidh)) pushId = pidh; }
-  putDoc('carts', id, { ...(b.lead || prev?.lead ? { lead: String(b.lead || prev.lead).slice(0, 20) } : {}), lines, value, count, contact, pushId, createdAt: prev?.createdAt || Date.now(), updatedAt: changed ? Date.now() : prev.updatedAt, notified: changed ? false : !!prev.notified, pushed: changed ? false : !!prev.pushed, relaunchedAt: prev?.relaunchedAt || 0, converted: false });
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 50).map(it => it && it.bundle ? { bundle: String(it.bundle).slice(0, 40), qty: Math.min(999, Math.max(1, parseInt(it.qty) || 1)) } : it && validId(String(it.id)) ? { id: String(it.id), qty: Math.min(999, Math.max(1, parseInt(it.qty) || 1)), ...(it.v ? { v: String(it.v).slice(0, 80) } : {}) } : null).filter(Boolean);
+  putDoc('carts', id, { ...(b.lead || prev?.lead ? { lead: String(b.lead || prev.lead).slice(0, 20) } : {}), items, lines, value, count, contact, pushId, createdAt: prev?.createdAt || Date.now(), updatedAt: changed ? Date.now() : prev.updatedAt, notified: changed ? false : !!prev.notified, pushed: changed ? false : !!prev.pushed, relaunchedAt: prev?.relaunchedAt || 0, converted: false });
   res.json({ ok: true });
 }));
 /* Toutes les minutes : signale les paniers sans commande depuis ABANDON_MINUTES, nettoie les anciens */
@@ -1862,7 +1863,7 @@ setInterval(() => {
       const sub = getDoc('push-subs', c.pushId);
       patchDoc('carts', c.id, { pushed: true, pushedAt: t });
       if (sub) { const off = relaunchOffer(), first = c.lines[0];
-        pushTo([{ ...sub, id: c.pushId }], { title: 'Votre panier vous attend 🛍️', body: `${first.qty > 1 ? first.qty + ' × ' : ''}${first.name}${c.lines.length > 1 ? ' et ' + (c.lines.length - 1) + ' autre' + (c.lines.length > 2 ? 's' : '') + ' article' + (c.lines.length > 2 ? 's' : '') : ''} : il ne reste qu’à valider.${off ? ` Avec le code ${off.code} : ${off.label}${off.min ? ' dès ' + money(off.min) : ''}.` : ''}`, url: BASE_URL + '/?panier=1', tag: 'panier', icon: '/icon-192.png', badge: '/badge-96.png' }).catch(() => {}); }
+        pushTo([{ ...sub, id: c.pushId }], { title: 'Votre panier vous attend 🛍️', body: `${first.qty > 1 ? first.qty + ' × ' : ''}${first.name}${c.lines.length > 1 ? ' et ' + (c.lines.length - 1) + ' autre' + (c.lines.length > 2 ? 's' : '') + ' article' + (c.lines.length > 2 ? 's' : '') : ''} : il ne reste qu’à valider.${off ? ` Avec le code ${off.code} : ${off.label}${off.min ? ' dès ' + money(off.min) : ''}.` : ''}`, url: BASE_URL + '/?panier=' + c.id, tag: 'panier', icon: '/icon-192.png', badge: '/badge-96.png' }).catch(() => {}); }
     }
     if (c.notified) continue;
     patchDoc('carts', c.id, { notified: true, notifiedAt: t });
@@ -1904,12 +1905,12 @@ app.post('/api/admin/carts/:id/relance', requireStaff, h(async (req, res) => {
   if (!c) throw httpErr(404, 'Panier introuvable.');
   if (!c.contact || !c.contact.phone) throw httpErr(400, 'Ce visiteur n’a pas laissé de numéro de téléphone.');
   const s = settings(), off = relaunchOffer(), who = (c.contact.name || '').split(' ')[0];
-  let text = `Bonjour ${who || ''}, c’est ${s.assistantName || 'l’équipe'} de ${s.shopName} 😊 Vous avez laissé ${c.lines.map(l => l.name).slice(0, 2).join(' et ')}${c.lines.length > 2 ? '…' : ''} dans votre panier. Avez-vous une question avant de commander ?${off ? ` Avec le code ${off.code}, vous profitez de ${off.label}${off.min ? ' dès ' + money(off.min) : ''}.` : ''} Votre panier : ${BASE_URL}/?panier=1`;
+  let text = `Bonjour ${who || ''}, c’est ${s.assistantName || 'l’équipe'} de ${s.shopName} 😊 Vous avez laissé ${c.lines.map(l => l.name).slice(0, 2).join(' et ')}${c.lines.length > 2 ? '…' : ''} dans votre panier. Avez-vous une question avant de commander ?${off ? ` Avec le code ${off.code}, vous profitez de ${off.label}${off.min ? ' dès ' + money(off.min) : ''}.` : ''} Votre panier : ${BASE_URL}/?panier=${c.id}`;
   if (env.ANTHROPIC_API_KEY) {
     try {
-      const ai = await askClaude(`Tu rédiges un message WhatsApp de relance pour la boutique ${s.shopName} (${s.city}), signé ${s.assistantName || 'l’équipe'}. Ton chaleureux, poli (vouvoiement), 3 phrases maximum, 1 emoji au plus, sans pression ni fausse urgence. Mentionne les articles. ${off ? `Tu peux proposer le code ${off.code} (${off.label}${off.min ? ' dès ' + money(off.min) : ''}).` : 'Ne propose aucune remise.'} Termine par ce lien exact : ${BASE_URL}/?panier=1. Réponds uniquement avec le texte du message.`,
+      const ai = await askClaude(`Tu rédiges un message WhatsApp de relance pour la boutique ${s.shopName} (${s.city}), signé ${s.assistantName || 'l’équipe'}. Ton chaleureux, poli (vouvoiement), 3 phrases maximum, 1 emoji au plus, sans pression ni fausse urgence. Mentionne les articles. ${off ? `Tu peux proposer le code ${off.code} (${off.label}${off.min ? ' dès ' + money(off.min) : ''}).` : 'Ne propose aucune remise.'} Termine par ce lien exact : ${BASE_URL}/?panier=${c.id}. Réponds uniquement avec le texte du message.`,
         [{ role: 'user', content: `Client : ${c.contact.name || 'client'}. Panier : ${c.lines.map(l => `${l.qty} × ${l.name} (${money(l.price)})`).join(', ')}. Total : ${money(c.value)}.` }], 300);
-      if (ai && ai.includes('/?panier=1')) text = ai;
+      if (ai && ai.includes('/?panier=' + c.id)) text = ai;
     } catch (e) { /* message type utilisé */ }
   }
   patchDoc('carts', c.id, { relaunchedAt: Date.now() });
@@ -2611,6 +2612,77 @@ setInterval(() => { try { const now = Date.now();
   for (const o of allDocs('orders')) if (o.customer?.geo && ['livree', 'annulee'].includes(o.status) && now - (o.updatedAt || o.createdAt || 0) > 7 * 864e5) { const { geo, geoAt, geoBy, ...c } = o.customer; patchDoc('orders', o.id, { customer: c }); }
   for (const p of allDocs('driver-pos')) if (now - (p.at || 0) > 2 * 864e5) store.del('driver-pos', p.id);
 } catch (e) { console.warn('Purge :', e.message); } }, 6 * 3600e3).unref();
+
+/* Fiche produit depuis une simple photo : l'IA propose le nom, la catégorie, la description, les points forts et la légende de chaque photo */
+app.post('/api/admin/ai/identify', express.json({ limit: '14mb' }), requireStaff, h(async (req, res) => {
+  if (!env.ANTHROPIC_API_KEY) throw httpErr(503, 'Ajoutez la clé ANTHROPIC_API_KEY sur Render pour utiliser l’IA.');
+  if (limited('ident:' + req.user.id, 120, 3600e3)) throw httpErr(429, 'Trop de demandes en une heure.');
+  const imgs = (Array.isArray(req.body?.images) ? req.body.images : []).slice(0, 6).map(x => /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/i.exec(String(x || ''))).filter(m => m && m[2].length < 5.5e6);
+  if (!imgs.length) throw httpErr(400, 'Ajoutez d’abord au moins une photo du produit.');
+  const s = settings(), cats = [...new Set(allDocs('products').map(p => p.category).filter(Boolean))].slice(0, 40);
+  const hint = String(req.body?.hint || '').slice(0, 200);
+  const system = `Tu prépares la fiche d'un article pour « ${s.shopName} », boutique en ligne à ${s.city || 'Bamako'} (Mali), à partir de ses photos. Français simple, clair et chaleureux, vouvoiement.
+Réponds UNIQUEMENT avec un objet JSON sur une ligne : {"name":"…","category":"…","description":"…","highlights":["…","…","…","…"],"captions":[{"t":"…","d":"…"}],"keywords":"…","confidence":"haute|moyenne|faible"}
+- name : nom de vente court et précis (35 à 60 caractères), avec la marque seulement si elle est lisible sur la photo.
+- category : ${cats.length ? 'de préférence une de ces catégories existantes : ' + cats.join(', ') + ' ; sinon une catégorie courte' : 'une catégorie courte (Électronique, Maison, Cuisine, Mode, Beauté, Quincaillerie, Bébé, Sport, Auto-Moto, Bureau…)'}.
+- description : 2 à 3 phrases (220 à 380 caractères) : ce qu'est l'article, à quoi il sert au quotidien, pour qui.
+- highlights : 4 points forts courts (4 à 9 mots), concrets.
+- captions : une entrée par photo, dans l'ordre : t = titre de 2 à 5 mots, d = une phrase de 12 mots maximum sur ce que montre la photo.
+- keywords : 5 à 8 mots que les clients taperaient pour le chercher, séparés par des virgules.
+RÈGLES STRICTES : n'invente AUCUN chiffre, matière, dimension, puissance, capacité, garantie ou certification qui ne soit pas lisible ou évident sur les photos. Si tu n'es pas sûr de ce qu'est l'objet, mets confidence à "faible" et reste général.`;
+  const content = imgs.map(m => ({ type: 'image', source: { type: 'base64', media_type: m[1].toLowerCase(), data: m[2] } }));
+  content.push({ type: 'text', text: `Voici ${imgs.length} photo(s) du même article.${hint ? ' Indication du vendeur : ' + hint : ''}` });
+  let out; try { out = parseAIJson(await askClaude(system, [{ role: 'user', content }], 1400, 90000)); } catch (e) { throw httpErr(502, aiWhy(e)); }
+  if (!out || !out.name) throw httpErr(502, 'L’IA n’a pas reconnu le produit : ajoutez une photo plus nette ou un indice (ex. « ventilateur »).');
+  const cut = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  res.json({ name: cut(out.name, 90), category: cut(out.category, 40), description: cut(out.description, 900), highlights: (Array.isArray(out.highlights) ? out.highlights : []).slice(0, 6).map(x => cut(x, 80)).filter(Boolean),
+    captions: (Array.isArray(out.captions) ? out.captions : []).slice(0, imgs.length).map(c => ({ t: cut(c && c.t, 40), d: cut(c && c.d, 120) })), keywords: cut(out.keywords, 200), confidence: ['haute', 'moyenne', 'faible'].includes(out.confidence) ? out.confidence : 'moyenne' });
+}));
+
+/* Panier repris sur n'importe quel téléphone depuis le lien de relance (/?panier=ID) : seulement les articles, jamais les coordonnées */
+app.get('/api/carts/:id/items', h(async (req, res) => {
+  const id = String(req.params.id || ''); if (!/^[a-z0-9]{8,40}$/.test(id)) throw httpErr(400, 'Panier invalide.');
+  if (limited('cartget:' + req.ip, 40, 600e3)) throw httpErr(429, 'Trop de requêtes.');
+  const c = getDoc('carts', id); res.set('Cache-Control', 'no-store'); res.json({ items: (c && !c.converted && Array.isArray(c.items)) ? c.items : [] });
+}));
+
+/* Flux Google Merchant Center : vos produits gratuitement dans l'onglet Shopping de Google */
+app.get('/google-merchant.xml', (req, res) => {
+  const s = settings(), x = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]);
+  const live = allDocs('products').filter(p => p.active !== false && p.name && !isPartnerS(p) && Number(p.price) > 0 && (p.image || (p.gallery || []).length));
+  const item = p => { const url = BASE_URL + canonPath(p), img = productImage(p.id, p), sale = Number(p.comparePrice) > Number(p.price);
+    const avail = isDsS(p) ? 'backorder' : (Number(p.stock) || 0) > 0 ? 'in_stock' : 'out_of_stock';
+    return `<item><g:id>${x(p.id)}</g:id><g:title>${x(String(p.name).slice(0, 150))}</g:title><g:description>${x(String(p.description || p.lpSub || p.name).replace(/\s+/g, ' ').slice(0, 4900))}</g:description><g:link>${x(url)}</g:link><g:image_link>${x(img)}</g:image_link>${(p.gallery || []).slice(0, 9).map(g => `<g:additional_image_link>${x(`${BASE_URL}/img/pi/${encodeURIComponent(g)}`)}</g:additional_image_link>`).join('')}<g:availability>${avail}</g:availability><g:condition>${p.condition && p.condition !== 'neuf' ? 'used' : 'new'}</g:condition><g:price>${Math.round(sale ? p.comparePrice : p.price)} XOF</g:price>${sale ? `<g:sale_price>${Math.round(p.price)} XOF</g:sale_price>` : ''}${/^\d{8,14}$/.test(p.barcode || '') && !String(p.barcode).startsWith('2') ? `<g:gtin>${x(p.barcode)}</g:gtin>` : '<g:identifier_exists>no</g:identifier_exists>'}${p.brand ? `<g:brand>${x(p.brand)}</g:brand>` : `<g:brand>${x(s.shopName)}</g:brand>`}${p.category ? `<g:product_type>${x(p.category)}</g:product_type>` : ''}<g:shipping><g:country>ML</g:country><g:price>${Math.round(Number(s.deliveryFee) || 0)} XOF</g:price></g:shipping></item>`; };
+  res.type('application/xml').set('Cache-Control', 'public, max-age=1800').send(`<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>${x(s.shopName)}</title><link>${x(BASE_URL)}</link><description>${x(s.tagline || s.shopName)}</description>${live.map(item).join('')}</channel></rss>`);
+});
+
+/* ================= Rapport de la semaine (lundi 8 h, heure de Bamako) ================= */
+function weeklyReport(endDay) {
+  const to = Date.parse(endDay + 'T00:00:00Z'), from = to - 7 * 864e5, pFrom = from - 7 * 864e5;
+  const all = allDocs('orders').filter(o => o.status !== 'annulee'), wk = all.filter(o => o.createdAt >= from && o.createdAt < to), prev = all.filter(o => o.createdAt >= pFrom && o.createdAt < from);
+  const ca = wk.reduce((t, o) => t + (o.total || 0), 0), caPrev = prev.reduce((t, o) => t + (o.total || 0), 0);
+  const delivered = wk.filter(o => o.status === 'livree').length, cancelled = allDocs('orders').filter(o => o.status === 'annulee' && o.createdAt >= from && o.createdAt < to).length;
+  const qty = {}; for (const o of wk) for (const i of (o.items || [])) if (!i.gift) qty[i.name] = (qty[i.name] || 0) + (i.qty || 1);
+  const top = Object.entries(qty).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const prods = allDocs('products').filter(p => p.active !== false && !isPartnerS(p) && !isDsS(p));
+  const out = prods.filter(p => (Number(p.stock) || 0) <= 0), low = prods.filter(p => { const st = Number(p.stock) || 0; return st > 0 && st <= Math.max(1, Number(p.lowStock) || 3); });
+  const soldIds = new Set(all.filter(o => o.createdAt >= to - 30 * 864e5).flatMap(o => (o.items || []).map(i => i.id)));
+  const sleeping = prods.filter(p => (Number(p.stock) || 0) > 0 && !soldIds.has(p.id) && (p.createdAt || 0) < to - 30 * 864e5).slice(0, 3);
+  const pct = caPrev ? Math.round((ca - caPrev) / caPrev * 100) : null;
+  return { title: `📊 Votre semaine : ${wk.length} commande(s), ${money(ca)}${pct === null ? '' : ` (${pct >= 0 ? '+' : ''}${pct} %)`}`,
+    lines: [`Panier moyen : ${wk.length ? money(Math.round(ca / wk.length)) : '—'} · livrées : ${delivered}${cancelled ? ` · annulées : ${cancelled}` : ''}`,
+      top.length ? `🏆 Meilleures ventes : ${top.map(([n, q]) => `${n.slice(0, 40)} (${q})`).join(', ')}` : '🏆 Pas de vente cette semaine',
+      out.length ? `⚠️ En rupture : ${out.slice(0, 4).map(p => p.name.slice(0, 30)).join(', ')}${out.length > 4 ? '…' : ''}` : '',
+      low.length ? `📦 Stock bas : ${low.slice(0, 4).map(p => `${p.name.slice(0, 30)} (${p.stock})`).join(', ')}` : '',
+      sleeping.length ? `💤 À relancer (aucune vente en 30 jours) : ${sleeping.map(p => p.name.slice(0, 30)).join(', ')}` : '',
+      'Détails : Gestion › Tableau de bord'].filter(Boolean) };
+}
+app.get('/api/admin/weekly', requireStaff, (req, res) => res.json(weeklyReport(addDays(today(), 1))));
+setInterval(() => { try {
+  const s = settings(), now = new Date(); if (s.weeklyOn === false || now.getUTCDay() !== 1 || now.getUTCHours() < 8) return;
+  const log = getDoc('weekly-log', 'main') || {}; if (log.last === today()) return; putDoc('weekly-log', 'main', { last: today(), at: Date.now() });
+  const r = weeklyReport(today()); notify({ title: r.title, tags: ['bar_chart'], priority: 3, click: BASE_URL, message: r.lines.join('\n') });
+} catch (e) { console.warn('Rapport de la semaine :', e.message); } }, 15 * 60e3).unref();
 
 /* ================= Résumé du matin au gérant (notification à 8 h) ================= */
 setInterval(() => { try {
