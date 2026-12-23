@@ -1747,7 +1747,7 @@ function reviewAskText(o) { const s = settings(), off = promoOffer(s.reviewRewar
   return `Bonjour ${first}, c’est ${s.shopName} 😊 Merci pour votre commande ${o.number}${what ? ` (${what})` : ''}. Êtes-vous satisfait(e) ? Votre avis aide beaucoup d’autres clients à choisir : cela prend 1 minute ici 👉 ${reviewUrl(o)}${off ? `\nEn remerciement, vous recevrez le code ${off.code} (${off.label} sur votre prochaine commande${off.min ? ' dès ' + money(off.min) : ''}).` : ''}`; }
 function reviewPending(o) { const done = new Set(allDocs('reviews').filter(r => r.orderId === o.id).map(r => r.productId)); return (o.items || []).filter(i => !i.gift && !i.bundle && getDoc('products', i.id) && !done.has(i.id)); }
 app.get('/api/admin/review-asks', requireStaff, (req, res) => {
-  const since = Date.now() - 45 * 864e5, s = settings();
+  const since = Date.now() - 120 * 864e5, s = settings();
   const list = allDocs('orders').filter(o => o.status === 'livree' && o.token && (o.updatedAt || o.createdAt || 0) >= since && String(o.customer?.phone || '').replace(/\D/g, '').length >= 8)
     .map(o => ({ o, left: reviewPending(o) })).filter(x => x.left.length).sort((a, b) => (a.o.reviewAskedAt ? 1 : 0) - (b.o.reviewAskedAt ? 1 : 0) || (b.o.updatedAt || 0) - (a.o.updatedAt || 0)).slice(0, 100)
     .map(({ o, left }) => ({ id: o.id, number: o.number, name: o.customer?.name || '', phone: o.customer?.phone || '', items: left.map(i => i.name).slice(0, 4), deliveredAt: o.proof?.at || o.updatedAt || o.createdAt, askedAt: o.reviewAskedAt || 0, pushedAt: o.reviewPushAt || 0, wa: waLink(o.customer.phone, reviewAskText(o)) }));
