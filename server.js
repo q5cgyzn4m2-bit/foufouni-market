@@ -1176,12 +1176,16 @@ async function socHandle(ev, channel) {
 /* Webhook Meta : vérification (GET) puis messages entrants (POST, signés avec la clé secrète de l'application) */
 app.get('/api/meta/webhook', (req, res) => {
   const c = socCfg();
-  if (req.query['hub.mode'] === 'subscribe' && c.verifyToken && safeEq(String(req.query['hub.verify_token'] || ''), c.verifyToken)) return res.type('text/plain').send(String(req.query['hub.challenge'] || ''));
+  const okV = req.query['hub.mode'] === 'subscribe' && c.verifyToken && safeEq(String(req.query['hub.verify_token'] || ''), c.verifyToken);
+  console.log('[meta-webhook] vérification par Facebook :', okV ? 'réussie' : 'refusée (jeton de vérification différent ?)'); putDoc('social-hook', 'main', { ...(getDoc('social-hook', 'main') || {}), verifyAt: Date.now(), verifyOk: !!okV });
+  if (okV) return res.type('text/plain').send(String(req.query['hub.challenge'] || ''));
   res.sendStatus(403);
 });
 app.post('/api/meta/webhook', express.json({ limit: '1mb', verify: (req, res, buf) => { req.rawBody = buf; } }), (req, res) => {
   const c = socCfg(), sig = String(req.get('x-hub-signature-256') || '');
-  if (!c.appSecret || !req.rawBody || !sig.startsWith('sha256=') || !safeEq(sig.slice(7), crypto.createHmac('sha256', c.appSecret).update(req.rawBody).digest('hex'))) return res.sendStatus(403);
+  const sigOk = !!(c.appSecret && req.rawBody && sig.startsWith('sha256=') && safeEq(sig.slice(7), crypto.createHmac('sha256', c.appSecret).update(req.rawBody).digest('hex')));
+  { const hk = getDoc('social-hook', 'main') || {}; if (!hk.lastAt || Date.now() - hk.lastAt > 60e3 || !sigOk) { console.log('[meta-webhook] événement reçu :', req.body?.object || '?', sigOk ? 'signature OK' : 'signature refusée (clé secrète de l’application différente ?)'); putDoc('social-hook', 'main', { ...hk, lastAt: Date.now(), lastOk: sigOk, lastObj: String(req.body?.object || '') }); } }
+  if (!sigOk) return res.sendStatus(403);
   res.sendStatus(200);
   const b = req.body || {}, channel = b.object === 'instagram' ? 'instagram' : b.object === 'page' ? 'messenger' : '';
   if (!channel) return;
@@ -1200,7 +1204,7 @@ const socMask = v => v ? '••••' + String(v).slice(-4) : '';
 app.get('/api/admin/social', requireStaff, h((req, res) => {
   const c = socCfg(), mgr = req.user.role === 'Gérant';
   const convs = allDocs('social-convs').sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)).slice(0, 150).map(x => ({ id: x.id, channel: x.channel, name: x.name || '', last: x.last || '', lastFrom: x.lastFrom || '', lastAt: x.lastAt || 0, unread: x.unread || 0, paused: !!x.paused, orderNumber: x.orderNumber || '', orderState: x.orderState || '' }));
-  res.json({ ready: socReady(c), ai: !!env.ANTHROPIC_API_KEY, webhook: BASE_URL + '/api/meta/webhook', usage: (getDoc('social-usage', today()) || {}).n || 0, convs,
+  res.json({ ready: socReady(c), ai: !!env.ANTHROPIC_API_KEY, webhook: BASE_URL + '/api/meta/webhook', hook: (({ verifyAt, verifyOk, lastAt, lastOk, lastObj }) => ({ verifyAt, verifyOk, lastAt, lastOk, lastObj }))(getDoc('social-hook', 'main') || {}), usage: (getDoc('social-usage', today()) || {}).n || 0, convs,
     cfg: mgr ? { pageId: c.pageId || '', pageName: c.pageName || '', pageToken: socMask(c.pageToken), appSecret: socMask(c.appSecret), verifyToken: c.verifyToken || '', botOn: c.botOn !== false, igOn: c.igOn !== false, greeting: c.greeting || '', extra: c.extra || '', maxDay: Number(c.maxDay) || 800, igName: c.igName || '' } : null });
 }));
 app.post('/api/admin/social/config', requireStaff, requireManager, express.json({ limit: '20kb' }), h(async (req, res) => {
@@ -1734,6 +1738,32 @@ ${cur ? `Le client regarde actuellement : [[${pid}]] ${cur.name}.` : ''}`;
 }));
 
 /* Avis clients : uniquement pour un produit réellement acheté et expédié ou livré */
+/* ================= Demandes d'avis après livraison (WhatsApp en un clic, notification automatique, code de remerciement) ================= */
+function promoOffer(code) { const c = String(code || '').trim().toUpperCase(); if (!c) return null; const p = getDoc('promos', c); if (!p || !p.active || (p.expiresAt && p.expiresAt < today())) return null;
+  return { code: c, label: p.type === 'percent' ? `−${p.value} %` : p.type === 'fixed' ? `−${money(p.value)}` : 'la livraison offerte', min: p.minOrder || 0 }; }
+const reviewUrl = o => `${BASE_URL}/?avis=${encodeURIComponent(o.id)}&t=${encodeURIComponent(o.token || '')}`;
+function reviewAskText(o) { const s = settings(), off = promoOffer(s.reviewRewardCode), first = String(o.customer?.name || '').split(' ')[0];
+  const items = (o.items || []).filter(i => !i.gift).map(i => i.name); const what = items.slice(0, 2).join(' et ') + (items.length > 2 ? '…' : '');
+  return `Bonjour ${first}, c’est ${s.shopName} 😊 Merci pour votre commande ${o.number}${what ? ` (${what})` : ''}. Êtes-vous satisfait(e) ? Votre avis aide beaucoup d’autres clients à choisir : cela prend 1 minute ici 👉 ${reviewUrl(o)}${off ? `\nEn remerciement, vous recevrez le code ${off.code} (${off.label} sur votre prochaine commande${off.min ? ' dès ' + money(off.min) : ''}).` : ''}`; }
+function reviewPending(o) { const done = new Set(allDocs('reviews').filter(r => r.orderId === o.id).map(r => r.productId)); return (o.items || []).filter(i => !i.gift && !i.bundle && getDoc('products', i.id) && !done.has(i.id)); }
+app.get('/api/admin/review-asks', requireStaff, (req, res) => {
+  const since = Date.now() - 45 * 864e5, s = settings();
+  const list = allDocs('orders').filter(o => o.status === 'livree' && o.token && (o.updatedAt || o.createdAt || 0) >= since && String(o.customer?.phone || '').replace(/\D/g, '').length >= 8)
+    .map(o => ({ o, left: reviewPending(o) })).filter(x => x.left.length).sort((a, b) => (a.o.reviewAskedAt ? 1 : 0) - (b.o.reviewAskedAt ? 1 : 0) || (b.o.updatedAt || 0) - (a.o.updatedAt || 0)).slice(0, 100)
+    .map(({ o, left }) => ({ id: o.id, number: o.number, name: o.customer?.name || '', phone: o.customer?.phone || '', items: left.map(i => i.name).slice(0, 4), deliveredAt: o.proof?.at || o.updatedAt || o.createdAt, askedAt: o.reviewAskedAt || 0, pushedAt: o.reviewPushAt || 0, wa: waLink(o.customer.phone, reviewAskText(o)) }));
+  res.json({ asks: list, rewardCode: s.reviewRewardCode || '', auto: s.reviewAskOn !== false });
+});
+app.post('/api/admin/review-asks/:id/asked', requireStaff, h(async (req, res) => { const o = validId(req.params.id) && getDoc('orders', req.params.id); if (!o) throw httpErr(404, 'Commande introuvable.'); patchDoc('orders', o.id, { reviewAskedAt: Date.now() }); res.json({ ok: true }); }));
+/* Toutes les heures : 2 jours après la livraison, notification « Votre avis compte » aux clients qui ont activé les alertes */
+setInterval(() => { try {
+  if (settings().reviewAskOn === false) return; const t = Date.now();
+  for (const o of allDocs('orders')) { const at = o.proof?.at || o.updatedAt || 0;
+    if (o.status !== 'livree' || o.reviewPushAt || !o.token || t - at < 2 * 864e5 || t - at > 12 * 864e5 || !reviewPending(o).length) continue;
+    patchDoc('orders', o.id, { reviewPushAt: t }); const subs = allDocs('push-subs').filter(x => (x.orders || []).includes(o.id)); if (!subs.length) continue;
+    const off = promoOffer(settings().reviewRewardCode);
+    pushTo(subs, { title: 'Votre avis compte ⭐', body: `Êtes-vous satisfait(e) de votre commande ${o.number} ? Donnez votre avis en 1 minute${off ? ` et recevez ${off.label} sur la prochaine` : ''}.`, url: reviewUrl(o), tag: 'avis-' + o.id, icon: '/icon-192.png', badge: '/icon-192.png' }).catch(e => console.warn('Notification avis :', e.message));
+  } } catch (e) { console.warn('Demandes d’avis :', e.message); } }, 3600e3).unref();
+
 app.post('/api/reviews', h(async (req, res) => {
   if (limited('review:' + req.ip, 20, 3600e3)) throw httpErr(429, 'Trop d’avis envoyés. Réessayez plus tard.');
   const b = req.body || {}, oid = String(b.orderId || ''), pid = String(b.productId || '');
@@ -1751,8 +1781,10 @@ app.post('/api/reviews', h(async (req, res) => {
     const iid = 'ri' + Date.now().toString(36) + rnd(5).toLowerCase(); putDoc('review-images', iid, { reviewId: id, data: d, createdAt: Date.now() }); photos.push(iid);
   }
   const doc = { productId: pid, orderId: oid, rating, comment: String(b.comment || '').trim().slice(0, 1000), name: String(b.name || 'Client').trim().slice(0, 40) || 'Client', photos, status: 'published', createdAt: Date.now() };
+  const firstForOrder = !allDocs('reviews').some(r => r.orderId === oid);
   putDoc('reviews', id, doc);
-  res.json({ ok: true, id });
+  const off = firstForOrder ? promoOffer(settings().reviewRewardCode) : null;
+  res.json({ ok: true, id, ...(off ? { reward: off } : {}) });
   const prod = getDoc('products', pid) || {};
   notify({ title: `Nouvel avis ${'★'.repeat(rating)}${'☆'.repeat(5 - rating)} : ${prod.name || ''}`, message: `${doc.name} : ${doc.comment || '(sans commentaire)'}${photos.length ? `\n${photos.length} photo(s) jointe(s)` : ''}`, tags: [rating >= 4 ? 'star' : 'warning'], priority: rating <= 2 ? 4 : 3, click: `${BASE_URL}/?p=${encodeURIComponent(pid)}` });
 }));

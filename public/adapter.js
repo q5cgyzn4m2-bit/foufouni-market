@@ -412,8 +412,8 @@
   window.postReview = async (o, item, r) => {
     const m = myOrders().find(x => x.id === o.id);
     if (!m) throw new Error('Commande introuvable sur cet appareil.');
-    await api('POST', '/api/reviews', { orderId: o.id, token: m.t, productId: item.id, rating: r.rating, comment: r.comment, name: r.name, photos: r.photos });
-    reload();
+    const res = await api('POST', '/api/reviews', { orderId: o.id, token: m.t, productId: item.id, rating: r.rating, comment: r.comment, name: r.name, photos: r.photos });
+    reload(); return res;
   };
   window.lpAI = productId => api('POST', '/api/admin/ai/landing', { productId });
   let audLoading = false;
@@ -432,6 +432,8 @@
   window.anglesAI = body => api('POST', '/api/admin/ai/angles', body);
   window.identifyAI = body => api('POST', '/api/admin/ai/identify', body);
   window.weeklyReport = () => api('GET', '/api/admin/weekly');
+  window.reviewAsks = () => api('GET', '/api/admin/review-asks');
+  window.reviewAsked = id => api('POST', '/api/admin/review-asks/' + encodeURIComponent(id) + '/asked', {});
   window.descAI = (pid, draft, save) => api('POST', '/api/admin/ai/desc', { productId: pid || '', draft: draft || null, save: !!save });
   window.articleAI = body => api('POST', '/api/admin/ai/article', body);
   window.findOrder = (number, phone) => api('POST', '/api/orders/find', { number, phone });
