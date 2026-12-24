@@ -252,7 +252,9 @@ async function askClaude(system, messages, maxTokens = 500, timeoutMs = 30000) {
       catch (e) { last = { status: 0, why: e.name === 'TimeoutError' ? 'timeout' : String(e.message || e).slice(0, 200), timeout: e.name === 'TimeoutError' }; if (attempt === 0 && !last.timeout) { await new Promise(x => setTimeout(x, 1500)); continue; } break; }
       if (r.ok) {
         if (aiModelOk !== model) { aiModelOk = model; if (model !== AI_MODEL) console.warn('Assistant IA : modèle de secours utilisé :', model); }
-        if (j.stop_reason === 'max_tokens') console.warn('Assistant IA : réponse coupée (max_tokens =', maxTokens, ')');
+        /* réponse coupée faute de place : on redemande une fois avec deux fois plus de place, sinon le texte (ou le JSON) arrive tronqué */
+        if (j.stop_reason === 'max_tokens') { console.warn('Assistant IA : réponse coupée (max_tokens =', maxTokens, ')' + (maxTokens < 6000 ? ', nouvel essai avec ' + Math.min(8000, maxTokens * 2) : ''));
+          if (maxTokens < 6000) { maxTokens = Math.min(8000, maxTokens * 2); timeoutMs = Math.max(timeoutMs, 90000); attempt--; continue; } }
         return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
       }
       last = { status: r.status, why: String((j.error && j.error.message) || '').slice(0, 300), type: String((j.error && j.error.type) || '') };
@@ -2670,7 +2672,7 @@ Réponds UNIQUEMENT avec un objet JSON sur une ligne : {"name":"…","category":
 RÈGLES STRICTES : n'invente AUCUN chiffre, matière, dimension, puissance, capacité, garantie ou certification qui ne soit pas lisible ou évident sur les photos. Si tu n'es pas sûr de ce qu'est l'objet, mets confidence à "faible" et reste général.`;
   const content = imgs.map(m => ({ type: 'image', source: { type: 'base64', media_type: m[1].toLowerCase(), data: m[2] } }));
   content.push({ type: 'text', text: `Voici ${imgs.length} photo(s) du même article.${hint ? ' Indication du vendeur : ' + hint : ''}` });
-  let out; try { out = parseAIJson(await askClaude(system, [{ role: 'user', content }], 1400, 90000)); } catch (e) { throw httpErr(502, aiWhy(e)); }
+  let out; try { out = parseAIJson(await askClaude(system, [{ role: 'user', content }], 2500, 90000)); } catch (e) { throw httpErr(502, aiWhy(e)); }
   if (!out || !out.name) throw httpErr(502, 'L’IA n’a pas reconnu le produit : ajoutez une photo plus nette ou un indice (ex. « ventilateur »).');
   const cut = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
   res.json({ name: cut(out.name, 90), category: cut(out.category, 40), description: cut(out.description, 900), highlights: (Array.isArray(out.highlights) ? out.highlights : []).slice(0, 6).map(x => cut(x, 80)).filter(Boolean),
