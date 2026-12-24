@@ -914,6 +914,10 @@ button.gp{cursor:pointer}
 .side button{border:0; background:none; text-align:left; padding:10px 14px; border-radius:var(--r-s); font-weight:600; color:var(--muted); display:flex; justify-content:space-between; align-items:center}
 .side button[aria-current="page"]{background:var(--surface); color:var(--ink); box-shadow:inset 3px 0 0 var(--saffron)}
 .side-groups{display:none}
+.rc-qr{display:flex; gap:12px; align-items:center; justify-content:center; margin-top:12px; padding-top:10px; border-top:1px dashed var(--line); text-align:left; line-height:1.35}
+.rc-qr-c{flex:none; width:124px; height:124px; background:#fff; padding:6px; border-radius:6px}
+.rc-qr-c svg{display:block; width:112px; height:112px}
+@media print{ .rc-qr{break-inside:avoid} }
 .sp-status{display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:12px 14px; margin:0 0 12px; border-radius:12px; border:1px solid #25D366; background:color-mix(in srgb,#25D366 9%,transparent)}
 .sp-status .btn{flex:none}
 .rv-reward{margin-top:10px; padding:10px 12px; border-radius:12px; background:color-mix(in srgb,#E3C27E 14%,transparent); border:1px solid #E3C27E; display:flex; gap:10px; align-items:center; flex-wrap:wrap}
@@ -4962,8 +4966,13 @@ function receiptHTML(o){
     ${o.payment?.rest>0?`<div class="rr"><span>Payé</span><span>${fmt(o.payment.paid||0)}</span></div><div class="rr" style="font-weight:700"><span>Reste à payer</span><span>${fmt(o.payment.rest)}</span></div>${o.payment.due?`<div class="rr" style="font-weight:700"><span>Échéance de paiement</span><span>${dateOnly(o.payment.due)}</span></div><div style="margin-top:8px;padding:8px;border:1.5px dashed currentColor;border-radius:6px;text-align:center;font-weight:700">À régler au plus tard le ${dateOnly(o.payment.due)}</div>`:''}`:''}
     <div class="rr muted small"><span>Réf.</span><span>${esc(o.payment?.ref||'')}</span></div>
     ${o.customer?.name?`<div class="rr muted small"><span>Client</span><span>${esc(o.customer.name)} ${esc(o.customer.phone||'')}</span></div>`:''}
-    ${st.receiptNote?`<div class="muted small" style="text-align:center;margin-top:10px;border-top:1px dashed var(--line);padding-top:8px">${esc(st.receiptNote)}</div>`:''}</div>`;
+    ${st.receiptNote?`<div class="muted small" style="text-align:center;margin-top:10px;border-top:1px dashed var(--line);padding-top:8px">${esc(st.receiptNote)}</div>`:''}${rcQR()}</div>`;
 }
+/* Code QR en bas du reçu : le client rejoint le site en le scannant */
+const rcUrl = () => shopUrl().replace(/\/$/,'') + '/?src=recu';
+const rcSite = () => shopUrl().replace(/^https?:\/\//,'').replace(/\/$/,'');
+function rcQR(){ if(S.settings.receiptQR===false) return ''; return `<div class="rc-qr"><div class="rc-qr-c" data-qr="${esc(rcUrl())}" ${window.qrcode?'data-done="1"':''}>${window.qrcode?qrSVG(rcUrl(), 112):''}</div><div class="small"><b>Commandez en ligne</b><br>Scannez pour voir tous nos articles<br><span class="muted">${esc(rcSite())}</span></div></div>`; }
+function rcQRFill(root){ ensureQR().then(()=>{ (root||document).querySelectorAll('.rc-qr-c[data-qr]:not([data-done])').forEach(el=>{ el.innerHTML = qrSVG(el.dataset.qr, 112); el.dataset.done = '1'; }); }).catch(()=>{}); }
 function showReceipt(o, fresh){
   $('#overlay').innerHTML = `<div class="scrim" data-a="closeAll"><div class="modal" role="dialog" aria-modal="true" aria-label="Reçu">
     <div class="m-h"><h2>${fresh?'Commande confirmée':'Reçu'}</h2><button class="x" data-a="closeAll" aria-label="Fermer">×</button></div>
@@ -4971,7 +4980,7 @@ function showReceipt(o, fresh){
     ${fresh?addonBlock(o):''}<div class="panel">${receiptHTML(o)}</div>${proofBlock(o)}
     <button class="lp-banner" data-a="guideFor" data-id="${esc(o.id)}" style="margin-top:12px"><span style="font-size:24px">📖</span><span style="flex:1"><b>Et maintenant ? Suivez le guide</b><span class="muted small">Les prochaines étapes jusqu’à la livraison, et comment donner votre avis</span></span><span style="font-weight:800;color:var(--indigo)">›</span></button></div>
     <div class="m-f"><button class="btn ghost" data-a="printReceipt" data-id="${o.id}">Imprimer</button>${dl?`<button class="btn ghost" data-a="dlReceipt" data-id="${o.id}">Télécharger</button>`:''}<button class="btn primary" data-a="closeAll">Terminé</button></div></div></div>`;
-  window._lastReceipt = o;
+  window._lastReceipt = o; rcQRFill($('#overlay'));
 }
 
 /* ===================== Bénéfice par article (réservé au gérant) ===================== */
@@ -5486,7 +5495,11 @@ function escposReceipt(o, cols){ const E = [], st = S.settings, t = s=>{ for(con
   payParts(o).forEach(p=>lr(methodName(p.method), nF(p.amount))); if(o.payment?.received) lr('Rendu', nF(Math.max(0, o.payment.received-(o.payment.parts?(o.payment.parts.find(p=>p.method==='cash')||{}).amount||0:o.total)))); if(o.payment?.rest) lr('Reste a payer', nF(o.payment.rest));
   if(o.customer?.name){ t('Client : '+o.customer.name); nl(); }
   if(st.receiptNote){ nl(); c(27,97,1); t(st.receiptNote); nl(); c(27,97,0); }
-  nl(); c(27,97,1); t('Merci de votre visite !'); nl(); c(27,97,0); nl(); nl(); nl(); c(29,86,66,0);
+  nl(); c(27,97,1); t('Merci de votre visite !'); nl();
+  if(st.receiptQR!==false){ const u = Array.from(new TextEncoder().encode(rcUrl())), L = u.length + 3; /* QR natif ESC/POS (modèle 2) */
+    nl(); c(29,40,107,4,0,49,65,50,0); c(29,40,107,3,0,49,67,cols>40?6:5); c(29,40,107,3,0,49,69,49); c(29,40,107,L%256,Math.floor(L/256),49,80,48,...u); c(29,40,107,3,0,49,81,48); nl();
+    t('Commandez en ligne :'); nl(); t(rcSite()); nl(); }
+  c(27,97,0); nl(); nl(); nl(); c(29,86,66,0);
   return new Uint8Array(E); }
 const DRAWER = new Uint8Array([27,112,0,25,250]);
 async function openDrawer(manual){ try{ await serialWrite(DRAWER); if(manual) toast('Tiroir ouvert'); }catch(e){ if(manual) toast('Tiroir : connectez l’imprimante en direct (Réglages caisse), ou activez « ouvrir le tiroir » dans le pilote de l’imprimante.'); } }
@@ -5497,7 +5510,7 @@ function printDoc(inner, thermal){ const c = prnCfg(); let stl = document.getEle
     window.addEventListener('afterprint', ()=>{ stl.textContent=''; }, {once:true}); }
   else if(stl) stl.textContent = '';
   doPrint(inner); }
-async function printTicket(o){ const c = prnCfg();
+async function printTicket(o){ const c = prnCfg(); try{ await ensureQR(); }catch(e){}
   if(c.direct && serialPort){ try{ await serialWrite(escposReceipt(o, c.paper==='58'?32:48)); return; }catch(e){ toast('Imprimante directe indisponible : impression normale.'); } }
   printDoc(receiptHTML(o), true); }
 function viewPosSettings(){
@@ -7115,7 +7128,7 @@ function paneCompany(){
    <div class="panel"><h3>Page « À propos »</h3><p class="muted small" style="margin:0 0 10px">Visible à l’adresse <b>${esc(isServer()?location.origin:'')}${esc(aboutPath())}</b>, dans le pied de page et le volet des catégories. Laissez vide pour utiliser le texte modèle, rempli automatiquement avec vos informations. Mise en forme : <code>## Titre</code>, <code>- liste</code>, <code>**gras**</code>.</p>
     <textarea class="input" id="co-aboutText" data-co="aboutText" maxlength="6000" style="min-height:220px;font-size:14px" placeholder="Laissez vide pour le texte modèle automatique">${esc(st.aboutText||'')}</textarea>
     <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost sm" data-a="aboutTpl">📝 Partir du texte modèle</button><button class="btn ghost sm" data-a="about">👁️ Voir la page</button></div></div>
-   <div class="panel"><h3>Reçus</h3>${f('receiptNote')}</div>
+   <div class="panel"><h3>Reçus</h3>${f('receiptNote')}<label class="check-row" style="display:flex;gap:8px;align-items:center;margin:4px 0 0"><input type="checkbox" id="co-rqr" ${st.receiptQR!==false?'checked':''}> Ajouter en bas des reçus un code QR vers le site (${esc(rcSite())})</label></div>
    <div class="panel"><h3>Référencement Google</h3>
     <div class="field"><label for="co-seoTitle">Titre de l’accueil <span class="cnt" id="co-seoTitle-c"></span></label><input class="input" id="co-seoTitle" data-co="seoTitle" maxlength="70" value="${esc(st.seoTitle||'')}" placeholder="${esc(autoSeoHome().title)}"></div>
     <div class="field"><label for="co-seoDesc">Méta-description de l’accueil <span class="cnt" id="co-seoDesc-c"></span></label><textarea class="input" id="co-seoDesc" data-co="seoDesc" maxlength="170" style="min-height:70px" placeholder="${esc(autoSeoHome().desc)}">${esc(st.seoDesc||'')}</textarea></div>
@@ -7138,7 +7151,7 @@ function companyPreview(){
     <div class="small muted" style="margin:14px 0 6px">Bas de page</div><p class="small" style="margin:0;padding:10px;border:1px solid var(--line);border-radius:12px">© ${new Date().getFullYear()} ${esc(st.legalName||st.shopName||'')}${st.legalForm?' · '+esc(st.legalForm):''}${st.capital?' au capital de '+esc(st.capital):''}${st.rccm?' · RCCM '+esc(st.rccm):''}${st.nif?' · NIF '+esc(st.nif):''}${st.address?' · '+esc(st.address)+(st.city?', '+esc(st.city):''):''}${st.country?' · '+esc(st.country):''}</p>`;
 }
 async function saveCompany(){
-  const s2 = structuredClone(S.settings); document.querySelectorAll('[data-co]').forEach(i=>s2[i.dataset.co]=i.value.trim());
+  const s2 = structuredClone(S.settings); document.querySelectorAll('[data-co]').forEach(i=>s2[i.dataset.co]=i.value.trim()); if($('#co-rqr')) s2.receiptQR = $('#co-rqr').checked;
   const ship = [...document.querySelectorAll('[data-ship]')].filter(i=>i.checked).map(i=>i.dataset.ship); if(document.querySelector('[data-ship]')) s2.shipCountries = ship.length ? ship : ['ML'];
   if(!s2.shopName) return toast('Le nom commercial est obligatoire.'); if(document.querySelector('[data-co="whatsapp"]') && !s2.whatsapp && !s2.phone) toast('Astuce : renseignez votre WhatsApp pour activer « Commander sur WhatsApp ».');
   if($('#co-carOn')){ s2.carouselOn = $('#co-carOn').checked; s2.carouselMode = $('#co-carMode').value; s2.carouselSpeed = $('#co-carSpeed').value; }
