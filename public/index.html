@@ -528,6 +528,12 @@ body.mo-on .gal-wrap:not(.seen) .gal-nav.next{animation:galNudge 1.6s ease-in-ou
 .btn-live:active{transform:scale(.97)}
 .cta-wa{display:flex; gap:10px; flex-wrap:wrap; align-items:stretch}
 .cta-wa .btn{flex:1 1 180px; display:inline-flex; align-items:center; justify-content:center; gap:4px}
+.btn-live{white-space:normal; text-align:center; line-height:1.25}
+[data-a="xpGo"]{justify-content:center; align-items:center; gap:6px; max-width:100%}
+@media (max-width:560px){
+  .cta-wa .btn{flex:1 1 100%; font-size:16px!important; padding:15px 18px!important; white-space:normal}
+  [data-a="xpGo"]{width:100%; font-size:16px!important; padding:15px 16px!important; white-space:normal}
+}
 @media (prefers-reduced-motion:reduce){ .btn-live,.btn-live::after{animation:none} }
 .guide{max-width:820px; margin:0 auto}
 .guide h1{font-size:clamp(32px,4vw,48px); margin:6px 0 8px}
