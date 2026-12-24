@@ -61,7 +61,8 @@ h1,h2,h3{font-family:var(--f-d); font-weight:600; line-height:1.1; margin:0; let
 .brand b{font:700 25px/1 var(--f-d); letter-spacing:.01em}
 .bn{display:inline-block; white-space:nowrap}
 .fx-cv{position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; z-index:25}
-.fx-deco{position:absolute; left:0; right:0; top:100%; height:0; pointer-events:none; z-index:2}
+.fx-deco{position:absolute; left:0; right:0; top:100%; height:0; pointer-events:none; z-index:2; transition:opacity .35s}
+body.fx-scrolled .fx-deco:not(.fxd-bf){opacity:0}
 .fx-wire{position:absolute; left:0; top:-3px; width:100%; height:14px}
 .fx-row{position:absolute; left:0; right:0; top:0; display:flex; justify-content:space-around}
 .fx-bulb{width:9px; height:14px; margin-top:4px; border-radius:50% 50% 45% 45%; background:var(--c); box-shadow:0 0 10px 3px var(--c); animation:fxBlink 1.4s ease-in-out infinite; animation-delay:var(--d)}
@@ -2098,16 +2099,16 @@ const dealNowF = () => { const d = S.settings.deal; if(!d || !d.pid) return null
 function applyDeal(list){ const d = dealNowF(); if(!d) return; const p = (list||S.products).find(x=>x.id===d.pid); if(!p || p._dealApplied || hasVar(p)) return;
   p._dealBase = p.price; p.comparePrice = Math.max(Number(p.comparePrice)||0, p.price); p.price = Math.min(p.price, d.price); p._dealApplied = true; }
 const cdText = ms => { ms = Math.max(0, ms); const h = Math.floor(ms/36e5), m = Math.floor(ms%36e5/6e4), s = Math.floor(ms%6e4/1e3), z = n=>String(n).padStart(2,'0'); return `${h>=24?Math.floor(h/24)+' j ':''}${z(h%24)}:${z(m)}:${z(s)}`; };
-setInterval(()=>{ document.querySelectorAll('[data-cd]').forEach(el=>{ const left = Number(el.dataset.cd) - Date.now(); el.textContent = left>0 ? cdText(left) : 'terminée'; }); }, 1000);
+setInterval(()=>{ document.querySelectorAll('[data-cdt]').forEach(el=>{ const left = Number(el.dataset.cdt) - Date.now(); el.textContent = left>0 ? cdText(left) : 'terminée'; }); }, 1000);
 function dealBlock(){ const d = dealNowF(); if(!d) return ''; const p = S.products.find(x=>x.id===d.pid); if(!p || p.active===false) return '';
   const old = p._dealBase || p.comparePrice || p.price, pr = Math.min(p.price, d.price), pct = old>pr ? Math.round((1-pr/old)*100) : 0;
   return `<section class="deal" aria-label="Offre du jour"><button class="deal-im" data-a="product" data-id="${p.id}" aria-label="Voir ${esc(p.name)}">${pImg(p)}${pct?`<span class="deal-pct">−${pct}&nbsp;%</span>`:''}</button>
     <div class="deal-txt"><span class="deal-k">⚡ ${esc(d.label||'Offre du jour')}</span><h2>${esc(p.name)}</h2>
       <div class="deal-pr"><b>${fmt(pr)}</b>${old>pr?`<s>${fmt(old)}</s>`:''}</div>
-      <div class="deal-cd">Se termine dans <b data-cd="${d.endsAt}">${cdText(d.endsAt-Date.now())}</b></div>
+      <div class="deal-cd">Se termine dans <b data-cdt="${d.endsAt}">${cdText(d.endsAt-Date.now())}</b></div>
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn primary" data-a="add" data-id="${p.id}" ${p.stock<=0?'disabled':''}>${p.stock<=0?'Épuisé':'Ajouter au panier'}</button><button class="btn ghost" data-a="product" data-id="${p.id}">Voir l’article</button></div>
       ${p.stock>0&&p.stock<=10&&!isDs(p)?`<p class="small" style="margin:8px 0 0;color:#F2B8A8">Plus que ${p.stock} en stock à ce prix</p>`:''}</div></section>`; }
-const dealPdp = p => { const d = dealNowF(); return d && d.pid===p.id ? `<div class="deal-pdp">⚡ <b>${esc(d.label||'Offre du jour')}</b> · se termine dans <b data-cd="${d.endsAt}">${cdText(d.endsAt-Date.now())}</b></div>` : ''; };
+const dealPdp = p => { const d = dealNowF(); return d && d.pid===p.id ? `<div class="deal-pdp">⚡ <b>${esc(d.label||'Offre du jour')}</b> · se termine dans <b data-cdt="${d.endsAt}">${cdText(d.endsAt-Date.now())}</b></div>` : ''; };
 function dealAdminPanel(){ const d = S.settings.deal || {}, on = !!dealNowF(), cand = S.products.filter(p=>p.active!==false && !isPartner(p) && !hasVar(p)).sort((a,b)=>a.name.localeCompare(b.name));
   const endDef = (()=>{ const x = new Date(); x.setHours(23,59,0,0); return x; })(), toLocal = t => { const x = new Date(t - new Date().getTimezoneOffset()*6e4); return x.toISOString().slice(0,16); };
   return `<div class="panel"><h3>⚡ Offre du jour ${on?'<span class="pill ok">en cours</span>':'<span class="pill">aucune</span>'}</h3><p class="muted small" style="margin-top:0">Un article à prix réduit, mis en avant en haut de l’accueil avec un compte à rebours. Le prix revient tout seul à la normale à l’heure de fin. Le rabais doit être réel.</p>
@@ -2213,6 +2214,7 @@ function fxApply(){ const k = fxOn(), top = document.querySelector('header.top')
   fxState = {k, cv, ctx: cv.getContext('2d'), ps: [], bursts: [], raf: 0, last: 0, nextBurst: performance.now()+2500};
   fxResize(); fxSeed(); fxState.raf = requestAnimationFrame(fxLoop); }
 function fxDecoMount(top, k){ const h = fxDecoHtml(k); if(!h) return; const d = document.createElement('div'); d.className = 'fx-deco fxd-'+FX[k].deco; d.setAttribute('aria-hidden','true'); d.innerHTML = h; top.appendChild(d); }
+addEventListener('scroll', ()=>{ const on = scrollY > 40; if(document.body.classList.contains('fx-scrolled') !== on) document.body.classList.toggle('fx-scrolled', on); }, {passive:true});
 function fxResize(){ if(!fxState) return; const dpr = Math.min(2, devicePixelRatio||1); fxState.dpr = dpr; fxState.cv.width = innerWidth*dpr; fxState.cv.height = innerHeight*dpr; }
 addEventListener('resize', ()=>{ fxResize(); const t = document.querySelector('header.top .fx-deco'); if(t && fxState){ t.remove(); fxDecoMount(document.querySelector('header.top'), fxState.k); } });
 const FXR = (a,b) => a + Math.random()*(b-a);
@@ -3672,7 +3674,7 @@ function viewLanding(){
   const paras = lpBlocks(p.details), spin = (p.spin||[]).map(extraSrc).filter(Boolean); loadExtras(p.spin);
   const until = p.lpUntil && new Date(p.lpUntil+'T23:59:59') > new Date() ? p.lpUntil : '';
   const cta = (big)=> isPartner(p) ? `<div style="${big?'max-width:620px;margin:0 auto':''}">${partnerBox(p)}</div>` : out ? '<span class="pill bad">Rupture de stock</span>' : `<div class="pdp-buy" style="${big?'justify-content:center':''}">${big?'':`<div class="qty big"><button data-a="pdpQty" data-d="-1" aria-label="Moins">−</button><span>${Math.max(1,S.pqty||1)}</span><button data-a="pdpQty" data-d="1" aria-label="Plus">+</button></div>`}<div class="cta-wa" style="${big?'justify-content:center;max-width:620px;margin:0 auto':'flex:1 1 100%'}"><button class="btn primary btn-live" data-a="pdpBuy" style="${big?'font-size:17px;padding:17px 26px':''}">Commander maintenant</button>${shopWa()?`<button class="btn wa btn-live" data-a="waProduct" data-id="${p.id}" style="${big?'font-size:17px;padding:17px 26px':''}">${WA_ICON}Commander sur WhatsApp</button>`:''}</div>${big?'':'<button class="btn ghost" data-a="pdpAdd" style="flex:1 1 100%">🛒 Ajouter au panier</button>'}</div>`;
-  const countdown = isPartner(p) ? '' : until ? `<div><div class="small muted" style="margin-top:14px">${esc(p.lpOffer||'Offre spéciale')} · se termine dans</div><div class="cd" data-until="${esc(until)}"><span data-cd="d">0<small>JOURS</small></span><span data-cd="h">0<small>HEURES</small></span><span data-cd="m">0<small>MIN</small></span><span data-cd="s">0<small>SEC</small></span></div></div>` : (p.lpOffer?`<p class="small" style="color:var(--indigo);font-weight:700;margin-top:12px">${esc(p.lpOffer)}</p>`:'');
+  const countdown = isPartner(p) ? '' : until ? `<div><div class="small muted" style="margin-top:14px">${esc(/^\s*[\d\s.,]+\s*$/.test(p.lpOffer||'') ? 'Offre spéciale à '+fmt(Number(String(p.lpOffer).replace(/\D/g,''))) : (p.lpOffer||'Offre spéciale'))} · se termine dans</div><div class="cd" data-until="${esc(until)}"><span data-cd="d">0<small>JOURS</small></span><span data-cd="h">0<small>HEURES</small></span><span data-cd="m">0<small>MIN</small></span><span data-cd="s">0<small>SEC</small></span></div></div>` : (p.lpOffer?`<p class="small" style="color:var(--indigo);font-weight:700;margin-top:12px">${esc(p.lpOffer)}</p>`:'');
   const gv = galVideo(p, imgs[0]||''), nS = imgs.length + (gv?1:0);
   const gal = nS ? `<div class="gal-main" id="gal">${imgs.map((src,i)=>`<div data-a="lpZoom" data-v="${i}" style="cursor:zoom-in"><img src="${esc(src)}" alt="${esc(p.name)} — ${esc((caps[i]&&caps[i].t)||'photo '+(i+1))}" ${i?'loading="lazy"':''}>${photoOverlay(p, true)}</div>`).join('')}${gv}</div>
       ${nS>1?`<div class="gal-th">${imgs.map((src,i)=>`<button data-a="galGo" data-i="${i}" aria-current="${i===0}" aria-label="Photo ${i+1}"><img src="${esc(src)}" alt=""></button>`).join('')}${gv?`<button data-a="galGo" data-i="${imgs.length}" aria-current="false" aria-label="Vidéo" class="is-vid">${imgs[0]?`<img src="${esc(imgs[0])}" alt="">`:''}<span class="th-play">▶</span></button>`:''}</div>`:''}` : `<div class="gal-main emoji"><div>${esc(p.emoji||'📦')}</div></div>`;
