@@ -1495,8 +1495,11 @@ app.post('/api/admin/ai/angles', express.json({ limit: '12mb' }), requireStaff, 
   const system = `Tu légendes les photos d'un article pour « ${s.shopName} », boutique en ligne à ${s.city || 'Bamako'} (Mali). Français simple et chaleureux, vouvoiement, sans emojis.
 Pour CHAQUE photo, dans l'ordre (photo 1, photo 2…), écris :
 - t : un titre court (2 à 6 mots) qui dit ce que montre la photo (ex. « Vue de face », « Porté avec le masque », « Les 4 coloris »). Évite de répéter le même titre.
-- d : une phrase (60 à 150 caractères) qui dit ce que le client doit remarquer sur cette photo et pourquoi c'est utile pour lui.
+- d : une phrase (50 à 120 caractères) qui dit ce que le client doit remarquer sur cette photo et pourquoi c'est utile pour lui.
 RÈGLES STRICTES : décris seulement ce qui est visible ou donné dans les informations. N'invente AUCUNE matière, dimension, marque, protection UV, certification, chiffre ou promesse. Si une photo n'est pas claire, reste général.
+TON : tu parles AU CLIENT, comme un vendeur, de ce que l'article lui apporte. Ne commente JAMAIS la photo elle-même : n'écris pas « la photo montre », « l'image », « le visuel », « le texte publicitaire », « la publicité vante », « annoncé(e)s », « selon le fabricant », « on voit ». Ex. au lieu de « Le texte publicitaire vante une fraîcheur instantanée » écris « Votre téléphone reste frais pendant les longues parties ou la recharge. » ; au lieu de « Sept paires d'aimants N52 annoncées » écris « Des aimants puissants qui tiennent fermement au dos du téléphone. »
+Les textes écrits SUR la photo (en anglais ou chinois) peuvent t'aider à comprendre, mais traduis l'idée en français simple, sans recopier les chiffres techniques que le client ne comprendrait pas.
+Phrases complètes, courtes (au plus 120 caractères), qui tiennent sur une ou deux lignes.
 Réponds UNIQUEMENT avec un objet JSON sur une ligne : {"angles":[{"t":"…","d":"…"}, …]} avec exactement une entrée par photo.`;
   const content = [];
   photos.forEach((m, i) => { content.push({ type: 'text', text: `Photo ${i + 1} :` + (m ? '' : ' (illisible, mets t et d vides)') }); if (m) content.push({ type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } }); });
@@ -1704,7 +1707,7 @@ app.post('/api/admin/ai/landing', requireStaff, h(async (req, res) => {
 N'invente AUCUNE caractéristique, matière, taille, garantie, délai ou chiffre absent des informations : reste général si une information manque.
 Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, de la forme :
 {"hook":"accroche de 6 à 10 mots","sub":"sous-titre d'une phrase","problem":"le problème du client, 1 à 2 phrases","solution":"comment ce produit le résout, 1 à 2 phrases","usages":["Titre : texte court", "..."],"faq":[{"q":"question","a":"réponse"}],"highlights":["point fort court", "..."],"captions":[{"t":"titre de l'angle photo","d":"ce que le client doit remarquer"}]}
-usages : 3 éléments. faq : 3 questions propres au produit (pas sur le paiement ni la livraison). highlights : 4 éléments. captions : exactement ${Math.max(1, nPhotos)} éléments, dans l'ordre des photos (vue d'ensemble, détails, finitions…).`;
+usages : 3 éléments. faq : 3 questions propres au produit (pas sur le paiement ni la livraison). highlights : 4 éléments. captions : exactement ${Math.max(1, nPhotos)} éléments (adressés au client, sans jamais commenter l'image : pas de « la photo montre », « le texte publicitaire », « annoncé »), dans l'ordre des photos (vue d'ensemble, détails, finitions…).`;
   const site = isPartnerS(p) ? (({ amazon: 'Amazon', aliexpress: 'AliExpress', temu: 'Temu', jumia: 'Jumia' })[p.partner.platform] || 'le site partenaire') : '';
   const partnerRule = site ? `\nIMPORTANT : ce produit n'est PAS vendu par ${s.shopName}. C'est un produit partenaire (lien d'affiliation) vendu, payé et livré par ${site}. N'évoque ni livraison, ni paiement, ni garantie, ni stock, ni promotion de la boutique, ni « commandez chez nous ». Présente le produit honnêtement et invite à « voir l'offre sur ${site} ». Une des questions de la FAQ doit être « Qui vend et livre ce produit ? » avec la réponse : ${site}.` : '';
   const txt = await askClaude(system + partnerRule + '\nSois concis : chaque texte tient en une ou deux phrases courtes. Écris tout le JSON sur une seule ligne.', [{ role: 'user', content: info }], 3000, 60000);
@@ -2667,7 +2670,7 @@ Réponds UNIQUEMENT avec un objet JSON sur une ligne : {"name":"…","category":
 - category : ${cats.length ? 'de préférence une de ces catégories existantes : ' + cats.join(', ') + ' ; sinon une catégorie courte' : 'une catégorie courte (Électronique, Maison, Cuisine, Mode, Beauté, Quincaillerie, Bébé, Sport, Auto-Moto, Bureau…)'}.
 - description : 2 à 3 phrases (220 à 380 caractères) : ce qu'est l'article, à quoi il sert au quotidien, pour qui.
 - highlights : 4 points forts courts (4 à 9 mots), concrets.
-- captions : une entrée par photo, dans l'ordre : t = titre de 2 à 5 mots, d = une phrase de 12 mots maximum sur ce que montre la photo.
+- captions : une entrée par photo, dans l'ordre : t = titre de 2 à 5 mots, d = une phrase de 12 mots maximum, adressée au client, sur ce que l'article lui apporte (jamais « la photo montre », « le texte publicitaire », « annoncé »).
 - keywords : 5 à 8 mots que les clients taperaient pour le chercher, séparés par des virgules.
 RÈGLES STRICTES : n'invente AUCUN chiffre, matière, dimension, puissance, capacité, garantie ou certification qui ne soit pas lisible ou évident sur les photos. Si tu n'es pas sûr de ce qu'est l'objet, mets confidence à "faible" et reste général.`;
   const content = imgs.map(m => ({ type: 'image', source: { type: 'base64', media_type: m[1].toLowerCase(), data: m[2] } }));
