@@ -914,6 +914,8 @@ button.gp{cursor:pointer}
 .side button{border:0; background:none; text-align:left; padding:10px 14px; border-radius:var(--r-s); font-weight:600; color:var(--muted); display:flex; justify-content:space-between; align-items:center}
 .side button[aria-current="page"]{background:var(--surface); color:var(--ink); box-shadow:inset 3px 0 0 var(--saffron)}
 .side-groups{display:none}
+.sp-status{display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:12px 14px; margin:0 0 12px; border-radius:12px; border:1px solid #25D366; background:color-mix(in srgb,#25D366 9%,transparent)}
+.sp-status .btn{flex:none}
 .rv-reward{margin-top:10px; padding:10px 12px; border-radius:12px; background:color-mix(in srgb,#E3C27E 14%,transparent); border:1px solid #E3C27E; display:flex; gap:10px; align-items:center; flex-wrap:wrap}
 .ra-h{display:flex; justify-content:space-between; gap:12px; align-items:flex-start}
 .ra-list{border:1px solid var(--line); border-radius:12px; max-height:420px; overflow:auto}
@@ -3999,6 +4001,23 @@ function spChip(p, n){ const r = (p.results||{})[n];
   if(r.ok) return r.url ? `<a class="pill ok" target="_blank" rel="noopener" href="${esc(r.url)}">✅ ${esc(NETS[n])} ↗</a>` : `<span class="pill ok">✅ ${esc(NETS[n])}</span>`;
   if(r.auto) return `<span class="pill bad" title="${esc(r.err||'')}">⚠️ ${esc(NETS[n])}</span>`;
   return `<span class="pill warn">📲 ${esc(NETS[n])} à publier</span>`; }
+/* Statut WhatsApp : pas d'API officielle, on passe par le partage du téléphone (visuel joint + texte copié) */
+async function spStatus(id, btn){ const p = (S.socialPosts||[]).find(x=>x.id===id); if(!p) return toast('Publication introuvable.');
+  const cap = ((p.captions||{}).whatsapp || (p.captions||{}).facebook || (p.captions||{}).instagram || Object.values(p.captions||{})[0] || p.title || '').trim();
+  const media = (p.media||[]).length ? p.media.map(m=>({u:`/media/${m.id}.${m.type==='video'?(m.ext||'mp4'):'jpg'}`, video:m.type==='video', ext:m.type==='video'?(m.ext||'mp4'):'jpg'})) : [{u:`/media/${(p.images||{}).whatsapp||p.image}.jpg`, ext:'jpg'}];
+  if(btn){ btn.disabled = true; btn.dataset.t = btn.innerHTML; btn.innerHTML = 'Préparation…'; }
+  let copied = false; try{ if(cap){ await navigator.clipboard.writeText(cap); copied = true; } }catch(e){}
+  try{ const files = [];
+    for(const [i,m] of media.slice(0,10).entries()){ const r = await fetch(m.u, {credentials:'same-origin'}); if(!r.ok) continue; const b = await r.blob(); files.push(new File([b], `foufouni-statut-${i+1}.${m.ext}`, {type: b.type || (m.video?'video/mp4':'image/jpeg')})); }
+    if(!files.length) throw new Error('Visuel introuvable.');
+    if(navigator.canShare && navigator.canShare({files})){
+      try{ await navigator.share({files, ...(cap ? {text:cap} : {})}); toast(copied ? 'Dans WhatsApp, choisissez « Mon statut » puis collez le texte ✅' : 'Choisissez WhatsApp › Mon statut ✅'); }
+      catch(e){ if(e.name==='AbortError') return; if(cap) try{ await navigator.share({files}); }catch(e2){ if(e2.name!=='AbortError') throw e2; } else throw e; } }
+    else { files.forEach(f=>{ const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u), 8000); });
+      toast((copied?'Texte copié et visuel téléchargé. ':'Visuel téléchargé. ')+'Sur ordinateur, le statut se publie depuis le téléphone : faites-le depuis votre téléphone pour l’avoir en un clic.'); }
+    if(media.some(m=>m.video)) setTimeout(()=>toast('Astuce : WhatsApp coupe les vidéos de statut trop longues ; gardez-les courtes (moins d’une minute).'), 3500);
+  }catch(e){ toast(e.message || 'Partage impossible.'); }
+  finally{ if(btn){ btn.disabled = false; btn.innerHTML = btn.dataset.t; } } }
 function paneSocial(){
   if(!isServer()) return `<div class="toolbar"><h2 style="font-size:24px;flex:1">Calendrier réseaux</h2></div><div class="panel"><p>Le calendrier fonctionne sur la boutique en ligne (foufouni-market.com).</p></div>`;
   const m = S.social?.meta || {connected:false}, base = location.origin, L = S.socialPosts||[];
@@ -4006,7 +4025,7 @@ function paneSocial(){
   const todo = past.filter(p=>Object.values(p.results||{}).some(r=>r.reminded && !r.ok)).length;
   const card = p => `<div class="row sp-card" style="gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap"><div style="position:relative;flex:none">${p.image?`<img src="/media/${esc(p.image)}.jpg" alt="" loading="lazy" style="width:64px;height:64px;object-fit:cover;border-radius:10px;background:var(--line);display:block">`:'<div style="width:64px;height:64px;border-radius:10px;background:var(--line);display:grid;place-items:center">🎬</div>'}${(p.media||[]).length>1?`<span class="pill" style="position:absolute;right:-4px;bottom:-4px;font-size:10px">▦ ${p.media.length}</span>`:(p.media||[])[0]?.type==='video'?'<span class="pill" style="position:absolute;right:-4px;bottom:-4px;font-size:10px">🎬</span>':''}</div>
     <div style="flex:1 1 200px;min-width:0"><b>${esc(p.title||'Publication')}</b><div class="muted small">${spDate(p.at)}${p.size?' · '+esc(p.size):''}</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${(p.nets||[]).map(n=>spChip(p,n)).join('')}</div></div>
-    <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto"><button class="btn ghost sm" data-a="spOpen" data-id="${esc(p.id)}">Ouvrir</button>${p.status!=='done'&&p.status!=='sending'?`<button class="btn ghost sm" data-a="spPub" data-id="${esc(p.id)}">⚡ Publier</button>`:''}<button class="btn ghost sm" data-a="spDel" data-id="${esc(p.id)}" aria-label="Supprimer">🗑</button></div></div>`;
+    <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto"><button class="btn ghost sm" data-a="spOpen" data-id="${esc(p.id)}">Ouvrir</button><button class="btn wa sm" data-a="spStatus" data-id="${esc(p.id)}" title="Publier sur votre statut WhatsApp">📲 Statut</button>${p.status!=='done'&&p.status!=='sending'?`<button class="btn ghost sm" data-a="spPub" data-id="${esc(p.id)}">⚡ Publier</button>`:''}<button class="btn ghost sm" data-a="spDel" data-id="${esc(p.id)}" aria-label="Supprimer">🗑</button></div></div>`;
   return `<div class="toolbar"><h2 style="font-size:24px;flex:1">Calendrier réseaux</h2><button class="btn primary" data-a="tab" data-v="studio">＋ Nouvelle publication</button></div>
   ${todo?`<div class="alert"><span>📲 <b>${todo} publication${todo>1?'s':''}</b> à publier vous-même (TikTok, Pinterest, WhatsApp…) : ouvrez-les, le visuel et le texte sont prêts.</span></div>`:''}
   <div class="panel"><h3>Facebook et Instagram : publication automatique</h3>
@@ -4032,6 +4051,7 @@ function spOpen(id){ const p = (S.socialPosts||[]).find(x=>x.id===id); if(!p) re
   $('#overlay').innerHTML = `<div class="scrim" data-a="closeAll"><div class="modal wide" role="dialog" aria-modal="true" aria-label="Publication"><div class="toolbar"><h3 style="flex:1;margin:0">${esc(p.title||'Publication')}</h3><button class="icon-btn" data-a="closeAll" aria-label="Fermer">✕</button></div>
     ${edit?`<div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px"><div class="field" style="margin:0;flex:1 1 200px"><label for="spe-at">Date et heure</label><input type="datetime-local" class="input" id="spe-at" value="${spLocal(p.at)}"></div><button class="btn ghost sm" data-a="spSaveAt" data-id="${esc(p.id)}" style="flex:none">Enregistrer l’heure</button></div>`:`<p class="muted small" style="margin:0 0 10px">${spDate(p.at)}</p>`}
     <p class="muted small" style="margin:0 0 10px">${(p.nets||[]).map(n=>spChip(p,n)).join(' ')}</p>
+    <div class="sp-status"><div style="flex:1;min-width:0"><b>📲 Statut WhatsApp</b><div class="muted small">Le visuel s’ouvre dans le partage de votre téléphone et le texte est copié : choisissez WhatsApp › <b>Mon statut</b>, collez le texte, publiez.</div></div><button class="btn wa sm" data-a="spStatus" data-id="${esc(p.id)}">${WA_ICON}Publier en statut</button></div>
     <div class="row" style="gap:14px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1 1 220px">${multi?`<div class="row" style="gap:6px;flex-wrap:wrap">${p.media.map((m,i)=>{ const u=`/media/${m.id}.${m.type==='video'?(m.ext||'mp4'):'jpg'}`; return `<div style="width:calc(50% - 3px)">${m.type==='video'?`<video src="${u}" controls playsinline preload="metadata" style="width:100%;border-radius:10px;background:#000"></video>`:`<img src="${u}" alt="" style="width:100%;border-radius:10px;border:1px solid var(--line)">`}<a class="btn ghost sm" style="width:100%;margin-top:4px" href="${u}" download="foufouni-${esc(p.id)}-${i+1}.${m.type==='video'?(m.ext||'mp4'):'jpg'}">⬇️ ${i+1}${m.type==='video'?' 🎬':''}</a></div>`; }).join('')}</div>`:`<img src="${img}" alt="Visuel" style="width:100%;border-radius:12px;border:1px solid var(--line)"><a class="btn primary" style="margin-top:8px;width:100%" href="${img}" download="${file}">⬇️ Télécharger l’image</a>`}${editImg?`<label class="btn ghost sm" style="margin-top:6px;width:100%;cursor:pointer">🖼 Changer l’image (tous les réseaux)<input type="file" accept="image/*" class="sp-img" data-id="${esc(p.id)}" data-v="*" hidden></label>`:''}</div>
     <div style="flex:2 1 280px">${(p.nets||[]).map(n=>{ const r=(p.results||{})[n]||{}, cap=(p.captions||{})[n]||'';
       const own = (p.images||{})[n];
@@ -7686,6 +7706,7 @@ document.addEventListener('click', async e=>{
     case 'cpAll': { const c = catPdfState(), qq = (c.q||'').toLowerCase(); c.ids = [...new Set([...c.ids, ...S.products.filter(p=>p.name && !isPartner(p) && (!qq || (p.name+' '+(p.category||'')).toLowerCase().includes(qq))).map(p=>p.id)])]; schedule(); break; }
     case 'cpNone': catPdfState().ids = []; schedule(); break;
     case 'weekly': weeklyOpen(); break;
+    case 'spStatus': e.preventDefault(); spStatus(el.dataset.id, el); break;
     case 'rvAsk': { const a = (S.rvAsk&&S.rvAsk.asks||[]).find(x=>x.id===el.dataset.id); if(a && !a.askedAt){ a.askedAt = Date.now(); window.reviewAsked && window.reviewAsked(a.id).catch(()=>{}); setTimeout(schedule, 300); } break; }
     case 'rvAskSave': { const s2 = structuredClone(S.settings); s2.reviewRewardCode = $('#ra-code').value; s2.reviewAskOn = $('#ra-auto').checked; await put('settings','main',s2); S.settings = s2; S.rvAsk = null; toast('Réglages des demandes d’avis enregistrés'); schedule(); break; }
     case 'vzCopy': try{ await navigator.clipboard.writeText(el.dataset.v); toast('Adresse copiée'); }catch(err){ prompt('Copiez cette adresse :', el.dataset.v); } break;
