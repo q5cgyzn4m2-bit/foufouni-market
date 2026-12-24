@@ -924,6 +924,13 @@ button.gp{cursor:pointer}
 .side button{border:0; background:none; text-align:left; padding:10px 14px; border-radius:var(--r-s); font-weight:600; color:var(--muted); display:flex; justify-content:space-between; align-items:center}
 .side button[aria-current="page"]{background:var(--surface); color:var(--ink); box-shadow:inset 3px 0 0 var(--saffron)}
 .side-groups{display:none}
+.pdp-tline{display:flex; gap:12px; align-items:flex-start; justify-content:space-between}
+.pdp-tline h1{flex:1; min-width:0}
+.share-chip{flex:none; display:inline-flex; align-items:center; gap:6px; margin-top:6px; padding:8px 12px; border-radius:999px; border:1px solid rgba(227,194,126,.55); background:rgba(227,194,126,.1); color:#E3C27E; font:600 13px/1 inherit; font-family:inherit; cursor:pointer}
+.share-chip svg{width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round}
+.share-chip:hover{background:#E3C27E; color:#15110C}
+[data-theme="light"] .share-chip{color:#8a6a2f; border-color:#C9A45E}
+@media (max-width:420px){ .share-chip{padding:9px; font-size:0; gap:0} .share-chip svg{width:18px; height:18px} }
 .row>.btn,.row>button,.row>label.btn,.row>a.btn{min-width:auto; flex:0 0 auto!important; max-width:100%}
 @media (max-width:520px){ .row>.btn,.row>label.btn{white-space:normal!important; text-align:center} }
 .rc-qr{display:flex; gap:12px; align-items:center; justify-content:center; margin-top:12px; padding-top:10px; border-top:1px dashed var(--line); text-align:left; line-height:1.35}
@@ -3690,7 +3697,7 @@ function viewLanding(){
   <nav class="crumb"><button data-a="go" data-v="shop">← ${esc(st.shopName)}</button><span>›</span><span>${esc(p.category||'')}</span></nav>
   <section class="lp-hero"><div>${gal}</div>
    <div class="pdp-info"><div class="lp-kicker">${esc(p.category||'')}${isUsed(p)?' · Occasion · '+esc(condLabel(p)):''}${isNew(p)?' · Nouveauté':''}</div>
-    <h1>${esc(abHook(p)||p.name)}</h1>
+    <div class="pdp-tline"><h1>${esc(abHook(p)||p.name)}</h1><button class="share-chip" data-a="shareProduct" data-id="${p.id}" aria-label="Partager ce produit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Partager</button></div>
     ${abHook(p)?`<div class="muted small" style="margin:-6px 0 10px;font-weight:700">${esc(p.name)}</div>`:''}
     <p class="lp-sub">${esc(p.lpSub||p.description||'')}</p>
     ${rt.n?`<div class="rate-line">${starsHTML(rt.avg)}<b>${(Math.round(rt.avg*10)/10).toString().replace('.',',')}</b><button data-a="rvGo">${rt.n} avis vérifié${rt.n>1?'s':''}</button></div>`:''}
@@ -3756,7 +3763,7 @@ function shareProduct(id){
       ${navigator.share?'<button class="pay-opt" data-sh="native"><span class="pay-logo" style="background:var(--indigo)">↗</span><b>Partager…</b></button>':''}
       <a class="pay-opt" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="pay-logo" style="background:#25D366">W</span><b>WhatsApp</b></a>
       <a class="pay-opt" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="pay-logo" style="background:#1877F2">f</span><b>Facebook</b></a>
-      <button class="pay-opt" data-sh="copylp"><span class="pay-logo" style="background:var(--indigo)">✨</span><span><b>Copier le lien de la page de vente</b><br><span class="muted small">Idéal pour vos publicités</span></span></button>
+      ${S.isAdmin?`<button class="pay-opt" data-sh="copylp"><span class="pay-logo" style="background:var(--indigo)">✨</span><span><b>Copier le lien de la page de vente</b><br><span class="muted small">Idéal pour vos publicités</span></span></button>`:''}
       <button class="pay-opt" data-sh="copy"><span class="pay-logo" style="background:#5D6070">🔗</span><span><b>Copier le lien</b><br><span class="muted small" style="word-break:break-all">${esc(link)}</span></span></button></div>
     ${S.isAdmin?`<button class="btn ghost block" data-a="visual" data-id="${p.id}" style="margin-top:14px">🖼 Créer un visuel à publier</button><button class="btn ghost block" data-a="studioFor" data-id="${p.id}" style="margin-top:8px">📐 Tous les formats (Studio réseaux)</button>`:''}${S.isAdmin&&isServer()?`<button class="btn ghost block" data-a="pushProduct" data-id="${p.id}" style="margin-top:8px">📣 Annoncer aux clients (notification)</button>`:''}</div></div></div>`;
   $('#overlay').querySelectorAll('[data-sh]').forEach(b=>b.onclick = async e=>{ e.stopPropagation();
@@ -4324,7 +4331,7 @@ function viewProduct(){
   <nav class="crumb" aria-label="Fil d’Ariane"><button data-a="go" data-v="shop">← Boutique</button><span>›</span><button data-a="pdpCat" data-v="${esc(p.category)}">${esc(p.category)}</button></nav>
   <div class="pdp"><div>${gal}</div>
     <div class="pdp-info"><div style="display:flex;gap:8px;flex-wrap:wrap">${isNew(p)?'<span class="pill info">Nouveau</span>':''}${save?`<span class="pill ok">−${Math.round(save/p.comparePrice*100)} %</span>`:''}${p.stock>0&&p.stock<=(p.lowStock||5)?`<span class="pill warn">Plus que ${p.stock} en stock</span>`:''}</div>
-      <h1>${esc(p.name)}</h1>
+      <div class="pdp-tline"><h1>${esc(p.name)}</h1><button class="share-chip" data-a="shareProduct" data-id="${p.id}" aria-label="Partager ce produit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Partager</button></div>
       ${(()=>{ const rt=productRating(p.id); return rt.n?`<div class="rate-line">${starsHTML(rt.avg)}<b>${(Math.round(rt.avg*10)/10).toString().replace('.',',')}</b><button data-a="rvGo">${rt.n} avis vérifié${rt.n>1?'s':''}</button></div>`:''; })()}
       ${p.description?`<p class="muted" style="margin:0 0 10px;font-size:16px">${esc(p.description)}</p>`:''}
       ${isUsed(p)?`<div class="trust-box" style="margin:4px 0 14px;border-color:color-mix(in srgb,var(--indigo) 45%,var(--line))"><div><span>♻️</span><span><b>Occasion · ${esc(condLabel(p))}</b>${esc(CONDITIONS[condKey(p)].d)}${p.conditionNote?`<br><span style="color:var(--ink)">${esc(p.conditionNote)}</span>`:''}</span></div></div>`:''}
