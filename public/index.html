@@ -924,6 +924,17 @@ button.gp{cursor:pointer}
 .side button{border:0; background:none; text-align:left; padding:10px 14px; border-radius:var(--r-s); font-weight:600; color:var(--muted); display:flex; justify-content:space-between; align-items:center}
 .side button[aria-current="page"]{background:var(--surface); color:var(--ink); box-shadow:inset 3px 0 0 var(--saffron)}
 .side-groups{display:none}
+.pdp-galbox{position:relative}
+.pdp-galbox>.wish-b{top:12px; right:12px; width:42px; height:42px; font-size:21px; z-index:6; box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.hd-wish svg{width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round}
+.hd-wish .badge-n{background:#FF5A6E; color:#fff}
+.wish-bar{display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; padding:12px 14px; margin:0 0 14px; border:1px solid var(--line); border-radius:14px; background:var(--card,rgba(255,255,255,.04))}
+.wish-bar b{font-size:18px; color:#E3C27E}
+.wish-acts{display:flex; flex-direction:column; gap:6px; margin-top:6px}
+.wish-acts>.btn{width:100%}
+.wish-acts .row .btn{flex:1 1 auto!important}
+@media (max-width:520px){ .wish-bar .btn{width:100%} }
+@media (max-width:370px){ .hd-wish{display:none} }
 .pdp-tline{display:flex; gap:12px; align-items:flex-start; justify-content:space-between}
 .pdp-tline h1{flex:1; min-width:0}
 .share-chip{flex:none; display:inline-flex; align-items:center; gap:6px; margin-top:6px; padding:8px 12px; border-radius:999px; border:1px solid rgba(227,194,126,.55); background:rgba(227,194,126,.1); color:#E3C27E; font:600 13px/1 inherit; font-family:inherit; cursor:pointer}
@@ -1548,6 +1559,7 @@ function renderTop(){
     <div class="modes" role="group" aria-label="Espace">${modes.map(([v,l])=>`<button aria-pressed="${S.view===v}" data-a="go" data-v="${v}">${l}</button>`).join('')}</div>
     ${S.myName?`<span class="who">${esc(S.myName)}</span>`:''}
     ${S.isAdmin?(()=>{ const n=reminders().late.length; return `<button class="icon-btn" data-a="reminders" aria-label="Rappels de créances${n?`, ${n} en retard`:''}">${svgBell}${n?`<span class="badge-n" style="background:var(--danger);color:#fff">${n}</span>`:''}</button>`; })():''}
+    ${(()=>{ const n = wishList().filter(id=>S.products.some(p=>p.id===id)).length; return n && !S.isAdmin ? `<button class="icon-btn hd-wish" data-a="wishView" aria-label="Mes favoris, ${n} article(s)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg><span class="badge-n">${n}</span></button>` : ''; })()}
     <button class="icon-btn" data-a="cart" aria-label="Panier, ${cartCount()} article(s)">${svgBag}${cartCount()?`<span class="badge-n">${cartCount()}</span>`:''}</button>`;
 }
 /* --- Volet des catégories et recherche vocale --- */
@@ -2150,9 +2162,13 @@ function watchModal(p, kind){
     try{ if(window.watchProduct) await window.watchProduct(p.id, kind, ph); const l = wishList(); if(!l.includes(p.id)){ l.push(p.id); wishSave(l); } closeAll(); toast('✅ C’est noté : nous vous prévenons'); schedule(); }
     catch(x){ $('#wt-err').textContent = x.message || 'Enregistrement impossible.'; $('#wt-ok').disabled = false; } }; }
 function viewWish(){ const l = wishList().map(id=>S.products.find(p=>p.id===id)).filter(Boolean);
+  const ok = p => p.stock>0 || isDs(p);
+  const nAdd = l.filter(p=>ok(p) && !hasVar(p) && !isPartner(p)).length;
+  const tot = l.filter(ok).reduce((a,p)=>a+(+p.price||0),0);
   return `<div class="pdp-wrap"><nav class="crumb"><button data-a="go" data-v="shop">${esc(S.settings.shopName)}</button> › Mes favoris</nav><div class="sec-h"><h2>♥ Mes favoris</h2><span class="muted small">${l.length} article${l.length>1?'s':''}, gardés sur ce téléphone</span></div>
-    ${l.length?`<div class="sale-row wish-grid">${l.map(p=>`<div class="wish-it">${miniCard(p)}<div class="row" style="gap:6px;margin-top:6px">${p.stock<=0&&!isDs(p)?`<button class="btn primary sm" data-a="watch" data-v="stock" data-id="${p.id}">🔔 Prévenez-moi</button>`:`<button class="btn ghost sm" data-a="watch" data-v="price" data-id="${p.id}">📉 Alerte prix</button>`}<button class="btn ghost sm" data-a="wish" data-id="${p.id}">Retirer</button></div></div>`).join('')}</div>`
-      :`<div class="empty"><h3>Aucun favori pour l’instant</h3><p>Touchez ♡ sur un article pour le garder ici.</p><button class="btn primary" data-a="go" data-v="shop">Voir la boutique</button></div>`}</div>`; }
+    ${l.length?`<div class="wish-bar"><div><b>${fmt(tot)}</b><span class="muted small"> pour ${l.filter(ok).length} article${l.filter(ok).length>1?'s':''} disponible${l.filter(ok).length>1?'s':''}</span></div>${nAdd?`<button class="btn primary" data-a="wishAll">🛒 Tout mettre dans le panier${nAdd>1?` (${nAdd})`:''}</button>`:''}</div>
+    <div class="sale-row wish-grid">${l.map(p=>`<div class="wish-it">${miniCard(p)}<div class="wish-acts">${ok(p)?(hasVar(p)?`<button class="btn primary sm" data-a="product" data-id="${p.id}">Choisir l’option</button>`:`<button class="btn primary sm" data-a="wishAdd" data-id="${p.id}">🛒 Au panier</button>`):`<button class="btn primary sm" data-a="watch" data-v="stock" data-id="${p.id}">🔔 Prévenez-moi</button>`}<div class="row" style="gap:6px">${ok(p)?`<button class="btn ghost sm" data-a="watch" data-v="price" data-id="${p.id}" title="Alerte prix">📉 Prix</button>`:''}<button class="btn ghost sm" data-a="wish" data-id="${p.id}" aria-label="Retirer des favoris">✕ Retirer</button></div></div></div>`).join('')}</div>`
+      :`<div class="empty"><h3>Aucun favori pour l’instant</h3><p>Touchez ♡ sur un article pour le garder ici, puis ajoutez-le au panier quand vous êtes prêt.</p><button class="btn primary" data-a="go" data-v="shop">Voir la boutique</button></div>`}</div>`; }
 function watchersPanel(){ const l = (S.watchers||[]); if(!l.length) return '';
   const fired = l.filter(w=>w.firedAt && w.phone && !w.contacted), wait = l.filter(w=>!w.firedAt), byP = {}; wait.forEach(w=>{ (byP[w.pid] ||= {stock:0, price:0})[w.kind]++; });
   const pn = id => (S.products.find(p=>p.id===id)||{}).name || id;
@@ -4329,7 +4345,7 @@ function viewProduct(){
     : `<div class="gal-main emoji"><div>${esc(p.emoji||'📦')}</div></div>`;
   return `<div class="pdp-wrap">
   <nav class="crumb" aria-label="Fil d’Ariane"><button data-a="go" data-v="shop">← Boutique</button><span>›</span><button data-a="pdpCat" data-v="${esc(p.category)}">${esc(p.category)}</button></nav>
-  <div class="pdp"><div>${gal}</div>
+  <div class="pdp"><div class="pdp-galbox">${wishBtn(p)}${gal}</div>
     <div class="pdp-info"><div style="display:flex;gap:8px;flex-wrap:wrap">${isNew(p)?'<span class="pill info">Nouveau</span>':''}${save?`<span class="pill ok">−${Math.round(save/p.comparePrice*100)} %</span>`:''}${p.stock>0&&p.stock<=(p.lowStock||5)?`<span class="pill warn">Plus que ${p.stock} en stock</span>`:''}</div>
       <div class="pdp-tline"><h1>${esc(p.name)}</h1><button class="share-chip" data-a="shareProduct" data-id="${p.id}" aria-label="Partager ce produit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Partager</button></div>
       ${(()=>{ const rt=productRating(p.id); return rt.n?`<div class="rate-line">${starsHTML(rt.avg)}<b>${(Math.round(rt.avg*10)/10).toString().replace('.',',')}</b><button data-a="rvGo">${rt.n} avis vérifié${rt.n>1?'s':''}</button></div>`:''; })()}
@@ -7650,6 +7666,8 @@ document.addEventListener('click', async e=>{
     case 'posHold': posHoldModal(); break;
     case 'wish': { const l = wishList(), i = l.indexOf(id); if(i>=0) l.splice(i,1); else l.push(id); wishSave(l); toast(i>=0?'Retiré des favoris':'♥ Ajouté à vos favoris'); schedule(); break; }
     case 'wishView': closeAll(); S.view = 'wish'; schedule(); window.scrollTo(0,0); break;
+    case 'wishAdd': flyToCart(el); addToCart(id); break;
+    case 'wishAll': { const l = wishList().map(i=>S.products.find(p=>p.id===i)).filter(p=>p && (p.stock>0||isDs(p)) && !hasVar(p) && !isPartner(p)); l.forEach(p=>{ if(!S.cart.some(x=>!x.b && x.id===p.id)) addToCart(p.id); }); toast(`🛒 ${l.length} favori${l.length>1?'s':''} dans le panier`); schedule(); break; }
     case 'watch': { const p = S.products.find(x=>x.id===id); if(p) watchModal(p, el.dataset.v==='price'?'price':'stock'); break; }
     case 'watchDone': { const w = (S.watchers||[]).find(x=>x.id===id); if(w){ w.contacted = true; patch('watchers', id, {contacted:true, contactedAt:Date.now()}).catch(()=>{}); setTimeout(schedule, 300); } break; }
     case 'dealSave': { const pid = $('#dl-p').value, pr = Math.round(Number(($('#dl-pr').value||'').replace(/\s/g,''))||0), end = new Date($('#dl-end').value).getTime(), p = S.products.find(x=>x.id===pid), base = p ? (p._dealBase||p.price) : 0;
