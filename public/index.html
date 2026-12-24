@@ -934,7 +934,8 @@ button.gp{cursor:pointer}
 .wish-acts>.btn{width:100%}
 .wish-acts .row .btn{flex:1 1 auto!important}
 @media (max-width:520px){ .wish-bar .btn{width:100%} }
-@media (max-width:370px){ .hd-wish{display:none} }
+@media (max-width:520px){ .top-in:has([data-a="reminders"]):has(.hd-wish) .icon-btn{width:36px; height:36px; border-radius:10px} .top-in:has([data-a="reminders"]):has(.hd-wish){column-gap:6px} .top-in:has([data-a="reminders"]):has(.hd-wish) .icon-btn svg{width:19px; height:19px} body .top-in:has([data-a="reminders"]):has(.hd-wish) .brand b{font-size:15px} .top-in:has([data-a="reminders"]):has(.hd-wish) .brand .mark{width:30px; height:30px} .top-in:has([data-a="reminders"]):has(.hd-wish) .brand{gap:6px} .top-in:has([data-a="reminders"]):has(.hd-wish) .spacer{display:none} .top-in:has([data-a="reminders"]):has(.hd-wish) .brand{flex:1 1 0; min-width:0} }
+@media (max-width:340px){ .hd-wish{display:none} }
 .pdp-tline{display:flex; gap:12px; align-items:flex-start; justify-content:space-between}
 .pdp-tline h1{flex:1; min-width:0}
 .share-chip{flex:none; display:inline-flex; align-items:center; gap:6px; margin-top:6px; padding:8px 12px; border-radius:999px; border:1px solid rgba(227,194,126,.55); background:rgba(227,194,126,.1); color:#E3C27E; font:600 13px/1 inherit; font-family:inherit; cursor:pointer}
@@ -1559,7 +1560,7 @@ function renderTop(){
     <div class="modes" role="group" aria-label="Espace">${modes.map(([v,l])=>`<button aria-pressed="${S.view===v}" data-a="go" data-v="${v}">${l}</button>`).join('')}</div>
     ${S.myName?`<span class="who">${esc(S.myName)}</span>`:''}
     ${S.isAdmin?(()=>{ const n=reminders().late.length; return `<button class="icon-btn" data-a="reminders" aria-label="Rappels de créances${n?`, ${n} en retard`:''}">${svgBell}${n?`<span class="badge-n" style="background:var(--danger);color:#fff">${n}</span>`:''}</button>`; })():''}
-    ${(()=>{ const n = wishList().filter(id=>S.products.some(p=>p.id===id)).length; return n && !S.isAdmin ? `<button class="icon-btn hd-wish" data-a="wishView" aria-label="Mes favoris, ${n} article(s)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg><span class="badge-n">${n}</span></button>` : ''; })()}
+    ${(()=>{ const n = wishList().filter(id=>S.products.some(p=>p.id===id)).length; return `<button class="icon-btn hd-wish" data-a="wishView" aria-label="Mes favoris, ${n} article(s)" aria-pressed="${S.view==='wish'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>${n?`<span class="badge-n">${n}</span>`:''}</button>`; })()}
     <button class="icon-btn" data-a="cart" aria-label="Panier, ${cartCount()} article(s)">${svgBag}${cartCount()?`<span class="badge-n">${cartCount()}</span>`:''}</button>`;
 }
 /* --- Volet des catégories et recherche vocale --- */
@@ -3711,7 +3712,7 @@ function viewLanding(){
       ${nS>1?`<div class="gal-th">${imgs.map((src,i)=>`<button data-a="galGo" data-i="${i}" aria-current="${i===0}" aria-label="Photo ${i+1}"><img src="${esc(src)}" alt=""></button>`).join('')}${gv?`<button data-a="galGo" data-i="${imgs.length}" aria-current="false" aria-label="Vidéo" class="is-vid">${imgs[0]?`<img src="${esc(imgs[0])}" alt="">`:''}<span class="th-play">▶</span></button>`:''}</div>`:''}` : `<div class="gal-main emoji"><div>${esc(p.emoji||'📦')}</div></div>`;
   return `<div class="lp pdp-wrap">
   <nav class="crumb"><button data-a="go" data-v="shop">← ${esc(st.shopName)}</button><span>›</span><span>${esc(p.category||'')}</span></nav>
-  <section class="lp-hero"><div>${gal}</div>
+  <section class="lp-hero"><div class="pdp-galbox">${wishBtn(p)}${gal}</div>
    <div class="pdp-info"><div class="lp-kicker">${esc(p.category||'')}${isUsed(p)?' · Occasion · '+esc(condLabel(p)):''}${isNew(p)?' · Nouveauté':''}</div>
     <div class="pdp-tline"><h1>${esc(abHook(p)||p.name)}</h1><button class="share-chip" data-a="shareProduct" data-id="${p.id}" aria-label="Partager ce produit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Partager</button></div>
     ${abHook(p)?`<div class="muted small" style="margin:-6px 0 10px;font-weight:700">${esc(p.name)}</div>`:''}
