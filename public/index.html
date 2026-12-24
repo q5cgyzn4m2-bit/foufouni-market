@@ -6852,6 +6852,11 @@ function productForm(p){
     if(!data.name || !(data.price>0 || data.partner)){ $('#pf-err').textContent='Le nom et un prix supérieur à zéro sont obligatoires.'; return; }
     if((data.packs||[]).some(k=>k.price>=data.price)){ $('#pf-err').textContent='Offres par quantité : le prix à l’unité doit être inférieur au prix de vente.'; return; }
     if(data.bulkMin>1 && !(data.bulkPrice>0 && data.bulkPrice<data.price)){ $('#pf-err').textContent='Le prix de gros doit être inférieur au prix de vente.'; return; }
+    /* Nettoyage : espaces en trop, catégorie écrite comme celle qui existe déjà (Électronique = electronique = ELECTRONIQUE) */
+    data.name = data.name.replace(/\s+/g,' ').trim();
+    { const fold = x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim(), same = S.products.find(q=>q.id!==p.id && q.category && fold(q.category)===fold(data.category)); if(same) data.category = same.category; else data.category = data.category.replace(/\s+/g,' ').trim(); }
+    if(data.comparePrice>0 && data.comparePrice<=data.price && !data.partner){ $('#pf-err').textContent=`Le prix barré (${fmt(data.comparePrice)}) doit être plus élevé que le prix de vente (${fmt(data.price)}) : c’est l’ancien prix affiché barré. Corrigez-le ou laissez-le vide.`; return; }
+    if(data.name.length>8 && data.name===data.name.toUpperCase() && /[A-Z]{4}/.test(data.name) && !p._capsOk){ p._capsOk = true; $('#pf-err').textContent='Astuce : le nom est tout en MAJUSCULES, ce qui est moins lisible et moins bien classé sur Google. Écrivez-le normalement (ex. « Machine à café portable »), ou touchez Enregistrer à nouveau pour garder ainsi.'; return; }
     $('#pf-save').disabled=true;
     try{
       data.image = items.length ? await asData(items[0].src) : '';
