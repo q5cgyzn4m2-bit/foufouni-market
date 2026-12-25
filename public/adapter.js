@@ -100,6 +100,28 @@
   const STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   S._push = 'off';
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  /* Mise à jour automatique : si une nouvelle version du site est en ligne, la page se recharge à l'ouverture ou au retour sur le site.
+     Jamais pendant une saisie, une commande ou à la caisse : on propose alors un bouton. */
+  const myVer = (document.querySelector('meta[name="ffm-ver"]') || {}).content || '';
+  const UPD_VIEWS = ['shop', 'product', 'landing', 'wish'];
+  let updT = 0;
+  const updSafe = () => UPD_VIEWS.includes(S.view) && !(S.pos || []).length && !document.querySelector('.ai-panel') && !(document.getElementById('overlay') || { innerHTML: '' }).innerHTML.trim() && !(document.activeElement && document.activeElement.matches('input,textarea,select')) && ![...document.querySelectorAll('#main input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=number]):not([type=range]),#main textarea')].some(i => i.value !== i.defaultValue);
+  const updBar = () => { if (document.getElementById('ffm-upd')) return; const b = document.createElement('button'); b.id = 'ffm-upd'; b.type = 'button'; b.textContent = '🔄 Nouvelle version · Actualiser';
+    b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top,0px));z-index:9999;max-width:calc(100vw - 24px);white-space:nowrap;padding:11px 18px;border:0;border-radius:999px;background:#E3C27E;color:#15110C;font:600 14px/1.3 inherit;font-family:inherit;box-shadow:0 8px 26px rgba(0,0,0,.45);cursor:pointer';
+    b.onclick = () => location.reload(); document.body.appendChild(b); };
+  async function updCheck(auto) {
+    if (document.hidden || !navigator.onLine || Date.now() - updT < 5000) return; updT = Date.now();
+    try {
+      const r = await fetch('/api/ping', { cache: 'no-store' }); if (!r.ok) return;
+      const v = (await r.json()).v; if (!v || v === myVer) return;
+      let tried = true; try { tried = sessionStorage.getItem('ffm-upd-v') === v; if (!tried) sessionStorage.setItem('ffm-upd-v', v); } catch (e) {}
+      if (auto && !tried && updSafe()) location.reload(); else updBar();
+    } catch (e) {}
+  }
+  setTimeout(() => updCheck(true), 1500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) updCheck(true); });
+  addEventListener('pageshow', e => { if (e.persisted) updCheck(true); });
+  setInterval(() => updCheck(false), 300000);
   const u8 = b64 => { const s2 = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4)); return Uint8Array.from(s2, c => c.charCodeAt(0)); };
   async function pushState() {
     try {

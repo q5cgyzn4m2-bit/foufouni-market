@@ -1463,7 +1463,9 @@ setInterval(async () => {
   } catch (e) { console.warn('Calendrier réseaux :', e.message); } finally { socialBusy = false; }
 }, 60e3).unref();
 /* Petit point de contact pour un service de réveil (cron-job.org, UptimeRobot) : garde la boutique éveillée pour publier à l'heure */
-app.get('/api/ping', (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, t: Date.now() }));
+app.get('/api/ping', (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, t: Date.now(), v: appVer() }));
+/* Version du site : change à chaque mise en ligne, pour que les téléphones qui gardent l'ancienne page se mettent à jour */
+let APP_VER = ''; const appVer = () => { if (!APP_VER) { const h = crypto.createHash('sha256').update(INDEX_HTML || ''); try { h.update(fs.readFileSync(path.join(__dirname, 'public', 'adapter.js'))); } catch (e) {} APP_VER = h.digest('hex').slice(0, 12); } return APP_VER; };
 
 /* Titre SEO et méta-description d'un produit, rédigés par l'assistante */
 app.post('/api/admin/ai/seo', requireStaff, h(async (req, res) => {
@@ -3055,7 +3057,7 @@ function sendPage(req, res) {
     ...(p ? [['property', 'product:price:amount', String(Math.round(p.price))], ['property', 'product:price:currency', 'XOF']] : []),
     ['name', 'twitter:card', 'summary_large_image'], ['name', 'twitter:title', title], ['name', 'twitter:description', desc], ['name', 'twitter:image', img]
   ].map(([k, n, v]) => `<meta ${k}="${n}" content="${escH(v)}">`).join('\n');
-  const html = INDEX_HTML.replace(/<head>/i, '<head>\n' + gtmTag(s.gtmId))
+  const html = INDEX_HTML.replace(/<head>/i, `<head>\n<meta name="ffm-ver" content="${appVer()}">\n` + gtmTag(s.gtmId))
     .replace(/<title>[^<]*<\/title>/, `<title>${escH(title)}</title>\n<link rel="canonical" href="${escH(url)}">\n${meta}\n${seoJson(pg)}\n${tiktokPixel(s.tiktokPixel)}\n${metaPixel(s.metaPixel)}`)
     .replace(/<main id="main"([^>]*)>[\s\S]*?<\/main>/, (m0, attrs) => `<main id="main"${attrs}>${ssrMain(pg)}</main>`);
   res.status(kind === 'notfound' ? 404 : 200).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-FFM-App': '1' }).send(html);
