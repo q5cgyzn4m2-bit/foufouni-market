@@ -140,7 +140,7 @@ function audit(u, action, detail = {}) {
     if (++auditN % 200 === 0) { const all = allDocs('audit').sort((a, b) => b.at - a.at); for (const x of all.slice(8000)) store.del('audit', x.id); }
   } catch (e) { console.warn('Journal :', e.message); }
 }
-const AUDIT_SKIP = new Set(['lp-stats', 'aff-clicks', 'contact-flags', 'visits', 'social-usage']);
+const AUDIT_SKIP = new Set(['lp-stats', 'aff-clicks', 'contact-flags', 'crm', 'visits', 'social-usage']);
 const auditLabel = (col, d, id) => String((d && (d.name || d.number || d.code || d.label || d.title)) || id).slice(0, 80);
 function auditDiff(col, before, after) {
   if (!before) return '';
@@ -2481,7 +2481,7 @@ app.get('/api/admin/state', requireStaff, (req, res) => {
     drivers: allDocs('drivers').sort((a, b) => a.name.localeCompare(b.name)),
     lpStats: allDocs('lp-stats'), pros: allDocs('pros'), ...(req.user.role === 'Gérant' ? { adSpend: allDocs('ad-spend') } : {}), articles: allDocs('articles'), affClicks: allDocs('aff-clicks'),
     purchases: allDocs('purchases').sort((a, b) => b.createdAt - a.createdAt).slice(0, 500),
-    campaigns: allDocs('campaigns').sort((a, b) => b.createdAt - a.createdAt).slice(0, 200), contactFlags: allDocs('contact-flags'),
+    campaigns: allDocs('campaigns').sort((a, b) => b.createdAt - a.createdAt).slice(0, 200), contactFlags: allDocs('contact-flags'), crm: allDocs('crm'),
     visits: allDocs('visits').map(v => ({ id: v.id, count: v.count || 0, count30: Object.entries(v.days || {}).filter(([k]) => k >= addDays(today(), -30)).reduce((t, [, n]) => t + n, 0) })),
     reviews: allDocs('reviews').sort((a, b) => b.createdAt - a.createdAt),
     bundles: allDocs('bundles').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)),
@@ -2497,7 +2497,7 @@ app.get('/api/admin/state', requireStaff, (req, res) => {
     settings: s, users: store.users.list(), providers: providers(), configured: CONFIGURED, me: req.user
   });
 });
-const ADMIN_COLS = new Set(['trends', 'articles', 'aff-clicks', 'products', 'product-images', 'costs', 'stock-moves', 'lp-stats', 'campaigns', 'contact-flags', 'drivers', 'delivery-photos', 'purchases', 'reviews', 'review-images', 'bundles', 'promos', 'orders', 'settings', 'affiliates', 'aff-payouts', 'aff-lookup', 'clients', 'suppliers', 'fin-moves', 'fin-ledger', 'fin-config', 'social-posts', 'ad-spend', 'pros', 'cash-sessions', 'avoirs', 'watchers']);
+const ADMIN_COLS = new Set(['trends', 'articles', 'aff-clicks', 'products', 'product-images', 'costs', 'stock-moves', 'lp-stats', 'campaigns', 'contact-flags', 'crm', 'drivers', 'delivery-photos', 'purchases', 'reviews', 'review-images', 'bundles', 'promos', 'orders', 'settings', 'affiliates', 'aff-payouts', 'aff-lookup', 'clients', 'suppliers', 'fin-moves', 'fin-ledger', 'fin-config', 'social-posts', 'ad-spend', 'pros', 'cash-sessions', 'avoirs', 'watchers']);
 function adminTarget(req) {
   const { col, id } = req.params;
   if (!ADMIN_COLS.has(col) || !validId(id)) throw httpErr(400, 'Requête invalide.');
@@ -2509,6 +2509,7 @@ app.put('/api/admin/:col/:id', requireStaff, h((req, res) => {
   const { col, id } = adminTarget(req); const body = { ...req.body };
   if (col === 'orders') { const prev = getDoc('orders', id); body.token = prev ? prev.token : randomToken(); body.createdBy = prev ? prev.createdBy : req.user.id; if (prev?.payment) body.payment = { ...prev.payment, ...body.payment }; }
   if (col === 'promos') body.code = id;
+  if (col === 'crm') { const seen = new Set((getDoc('crm', id)?.log || []).map(l => l.at + '|' + l.t)); body.log = (Array.isArray(body.log) ? body.log : []).slice(-200).map(l => ({ ...l, x: String(l.x || '').slice(0, 700), ...(seen.has(l.at + '|' + l.t) ? {} : { by: req.user.name }) })); }
   if (col === 'drivers') { const prev = getDoc('drivers', id); body.token = (prev && prev.token) || body.token || randomToken(); }
   if (col === 'affiliates') { const prev = getDoc('affiliates', id); body.token = (prev && prev.token) || body.token || randomToken(); body.code = String(body.code || '').toUpperCase(); }
   const prevDoc = getDoc(col, id), isNew = !prevDoc;
@@ -2646,7 +2647,7 @@ app.post('/api/orders/:id/forget', h((req, res) => {
   const owed = digits.length === 8 && allDocs('clients').some(c => String(c.phone || '').replace(/\D/g, '').slice(-8) === digits && partyBalanceS(c.id) > 0);
   if (owed) throw httpErr(400, 'Un montant reste à régler auprès de la boutique : contactez-nous pour effacer vos données.');
   for (const x of mine) patchDoc('orders', x.id, { customer: { name: 'Client effacé', phone: '', address: '', city: x.customer?.city || '', note: '', country: x.customer?.country || 'ML' }, forgotten: Date.now() });
-  if (digits.length === 8) { for (const c of allDocs('clients')) if (String(c.phone || '').replace(/\D/g, '').slice(-8) === digits) store.del('clients', c.id);
+  if (digits.length === 8) { store.del('crm', digits); for (const c of allDocs('clients')) if (String(c.phone || '').replace(/\D/g, '').slice(-8) === digits) store.del('clients', c.id);
     for (const c of allDocs('carts')) if (String(c.contact?.phone || '').replace(/\D/g, '').slice(-8) === digits) store.del('carts', c.id); }
   for (const s of allDocs('push-subs')) if ((s.orders || []).some(x => mine.some(m => m.id === x))) store.del('push-subs', s.id);
   audit(null, 'privacy', { what: `Données effacées à la demande du client (${mine.length} commande(s))`, email: 'client' });
@@ -2745,6 +2746,14 @@ setInterval(() => { try {
   notify({ title: `☀️ Bonjour ! Hier : ${yd.length} commande(s), ${money(ca)}`, tags: ['sunny'], priority: 3, click: BASE_URL,
     message: [`À confirmer : ${toConfirm}`, `À préparer ou expédier : ${toShip}`, out ? `En rupture : ${out} produit(s)` : '', soon ? `⏳ Péremption dans 7 jours ou moins : ${soon} lot(s) (Gestion › Stock)` : '', rev ? `Avis à modérer : ${rev}` : '', 'Détails : Gestion › Tableau de bord'].filter(Boolean).join('\n') }).catch(() => {});
 } catch (e) { console.warn('Résumé du matin :', e.message); } }, 15 * 60e3).unref();
+
+/* CRM : notification à l'heure du rappel */
+setInterval(() => { try { const now = Date.now();
+  for (const c of allDocs('crm')) if (c.next && c.next.at <= now && !c.next.sent) {
+    patchDoc('crm', c.id, { next: { ...c.next, sent: now } });
+    if (now - c.next.at < 12 * 3600e3) notify({ title: `🔔 Rappel client : ${c.name || c.phone || 'contact'}`, tags: ['bell'], priority: 4, click: BASE_URL, message: `${c.next.txt || 'À rappeler'}\n${c.phone || ''}\nGestion › Clients › CRM` }).catch(() => {});
+  }
+} catch (e) { console.warn('Rappels CRM :', e.message); } }, 60e3).unref();
 
 /* Test des notifications (équipe) */
 app.post('/api/admin/notify-test', requireStaff, h(async (req, res) => {

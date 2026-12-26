@@ -925,6 +925,14 @@ button.gp{cursor:pointer}
 .side button[aria-current="page"]{background:var(--surface); color:var(--ink); box-shadow:inset 3px 0 0 var(--saffron)}
 .side-groups{display:none}
 .pdp-galbox{position:relative}
+.crm-g{display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr)); gap:12px}
+.crm-c{display:flex; flex-direction:column; gap:8px; padding:14px; border:1px solid var(--line); border-radius:14px; background:var(--surface-2); min-width:0; overflow-wrap:anywhere}
+.crm-h{display:flex; justify-content:space-between; align-items:flex-start; gap:8px; border:0; background:none; color:inherit; font:inherit; padding:0; text-align:left; cursor:pointer}
+.crm-h small{display:block} .crm-h .pill{flex:none; background:var(--surface)}
+.crm-b{display:flex; flex-wrap:wrap; gap:6px; margin-top:auto} .crm-b .btn svg{width:16px; height:16px}
+.kpis.crm-k{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))} .crm-k .kpi{padding:12px 14px} .crm-k .kpi b{font-size:19px; white-space:nowrap}
+.crm-b .btn{padding-left:11px; padding-right:11px; gap:6px}
+.crm-ev{display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere}
 .wish-inl{flex:none; width:46px; height:46px; border-radius:14px; display:grid; place-items:center; border:1px solid rgba(227,194,126,.55); background:rgba(227,194,126,.08); color:#E3C27E; cursor:pointer; transition:transform .15s}
 .wish-inl svg{width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round}
 .wish-inl[aria-pressed="true"]{color:#FF5A6E; border-color:#FF5A6E; background:rgba(255,90,110,.12)}
@@ -1313,7 +1321,7 @@ const ROLES = ['Gérant','Vendeur','Caissier','Livreur','Gestionnaire de stock']
 /* ============ état ============ */
 const S = {
   ready:false, live:false, isAdmin:false, uid:null, myName:'',
-  products:[], bundles:[], articles:[], adSpend:[], pros:[], affClicks:[], clients:[], suppliers:[], reviews:[], drivers:[], purchases:[], lpStats:[], dphoto:{}, campaigns:[], contactFlags:{}, audCarts:null, audSeg:'abandon_new', audSel:{}, costs:{}, stockMoves:[], inv:{}, topDays:30, topSort:'revenue', stFilter:'all', stCat:'', affiliates:[], affPayouts:[], moves:[], ledger:[], finConfig:{}, posTab:'vente', trAcc:'all', trType:'all', pq:'', promos:[], orders:[], settings:structuredClone(DEFAULT_SETTINGS), team:{members:[]},
+  products:[], bundles:[], articles:[], adSpend:[], pros:[], affClicks:[], clients:[], suppliers:[], reviews:[], drivers:[], purchases:[], lpStats:[], dphoto:{}, campaigns:[], crm:{}, contactFlags:{}, audCarts:null, audSeg:'abandon_new', audSel:{}, costs:{}, stockMoves:[], inv:{}, topDays:30, topSort:'revenue', stFilter:'all', stCat:'', affiliates:[], affPayouts:[], moves:[], ledger:[], finConfig:{}, posTab:'vente', trAcc:'all', trType:'all', pq:'', promos:[], orders:[], settings:structuredClone(DEFAULT_SETTINGS), team:{members:[]},
   cart:[], pos:[], posPromo:null, appliedPromo:null,
   view:'shop', tab:'dash', cat:'Tout', q:'', aq:'', orderFilter:'all', selPromos:new Set(), names:{}
 };
@@ -1372,6 +1380,7 @@ function syncLocal(){
   S.purchases = arr('purchases').sort((a,b)=>b.createdAt-a.createdAt);
   S.drivers = arr('drivers').sort((a,b)=>a.name.localeCompare(b.name));
   S.campaigns = arr('campaigns').sort((a,b)=>b.createdAt-a.createdAt);
+  S.crm = Object.fromEntries(arr('crm').map(f=>[f.id, f]));
   S.contactFlags = Object.fromEntries(arr('contact-flags').map(f=>[f.id, f]));
   S.reviews = arr('reviews').sort((a,b)=>b.createdAt-a.createdAt);
   S.affiliates = arr('affiliates').sort((a,b)=>a.name.localeCompare(b.name));
@@ -3113,21 +3122,120 @@ const intlPhone = ph => { let d = String(ph||'').replace(/\D/g,''); if(d.startsW
 const firstName = n => String(n||'').trim().split(/\s+/)[0] || '';
 const PAID = ['payee','preparation','expediee','livree'];
 function buildContacts(){
-  const m = {}, get = (ph, name)=>{ const k = phoneKey(ph); if(!k) return null; const c = m[k] || (m[k] = {key:k, phone:ph, name:'', orders:0, spent:0, lastOrder:0, firstOrder:0, cats:new Set(), prods:new Set(), carts:[], sources:new Set()}); if(name && name!=='Client comptoir') c.name = c.name || name; if(ph && String(ph).length>String(c.phone).length) c.phone = ph; return c; };
-  for(const o of S.orders){ const cu = o.customer||{}; const c = get(cu.phone, cu.name); if(!c) continue;
+  const m = {}, get = (ph, name)=>{ const k = phoneKey(ph); if(!k) return null; const c = m[k] || (m[k] = {key:k, phone:ph, name:'', orders:0, spent:0, lastOrder:0, firstOrder:0, cats:new Set(), prods:new Set(), carts:[], all:[], sources:new Set()}); if(name && name!=='Client comptoir') c.name = c.name || name; if(ph && String(ph).length>String(c.phone).length) c.phone = ph; return c; };
+  for(const o of S.orders){ const cu = o.customer||{}; const c = get(cu.phone, cu.name); if(!c) continue; c.all.push(o);
     if(o.status==='annulee') continue;
     if(PAID.includes(o.status) || o.channel==='caisse'){ c.orders++; c.spent += o.total||0; c.lastOrder = Math.max(c.lastOrder, o.createdAt||0); c.firstOrder = c.firstOrder ? Math.min(c.firstOrder, o.createdAt||0) : (o.createdAt||0); c.sources.add(o.channel==='caisse'?'Caisse':'En ligne');
       (o.items||[]).forEach(i=>{ const p = S.products.find(x=>x.id===i.id); if(p){ c.prods.add(p.id); if(p.category) c.cats.add(p.category); } (i.components||[]).forEach(cc=>{ const pp = S.products.find(x=>x.id===cc.id); if(pp && pp.category) c.cats.add(pp.category); }); }); }
     else if(o.status==='en_attente') c.sources.add('Commande non payée'); }
   for(const cl of S.clients||[]){ const c = get(cl.phone, cl.name); if(c) c.sources.add('Fiche client'); }
+  for(const k in (S.crm||{})){ const d = S.crm[k], c = get(d.phone, d.name); if(c && d.src) c.sources.add(d.src); }
   for(const ct of (S.audCarts||[])){ const c = get(ct.contact&&ct.contact.phone, ct.contact&&ct.contact.name); if(!c) continue; if(!ct.converted){ c.carts.push(ct); c.sources.add('Panier'); } }
   return Object.values(m).map(c=>{ const lastCart = c.carts.reduce((t,x)=>Math.max(t,x.updatedAt||0),0);
     return {...c, lastCart, abandoned: lastCart && lastCart > c.lastOrder ? c.carts.filter(x=>(x.updatedAt||0) > c.lastOrder) : [], optOut: !!(S.contactFlags[c.key]&&S.contactFlags[c.key].optOut)}; });
 }
+/* ===================== CRM : fiche unique par client, suivi, rappels ===================== */
+const CRM_ST = [['contact','📞 À contacter'],['discussion','💬 En discussion'],['commande','📦 Commandé'],['livre','✅ Livré'],['perdu','✖️ Perdu']];
+const crmLabel = k => (CRM_ST.find(x=>x[0]===k)||CRM_ST[0])[1];
+const crmPending = o => o.channel!=='caisse' && o.status==='en_attente' && !(o.confirm && o.confirm.state==='ok');
+const crmWhen = t => { const d0 = new Date(); d0.setHours(0,0,0,0); const n = Math.floor((new Date(t).setHours(0,0,0,0)-d0.getTime())/864e5+.5), h = new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}); return (n===0?'Aujourd’hui':n===1?'Demain':n===-1?'Hier':new Date(t).toLocaleDateString('fr-FR',{day:'2-digit',month:'short'}))+' à '+h; };
+/* Étape automatique selon les commandes ; un choix manuel reste valable tant qu'aucune commande plus récente n'arrive */
+function crmAuto(c){
+  const os = c.all.filter(o=>o.status!=='annulee'); 
+  if(os.some(crmPending)) return 'contact';
+  if(os.some(o=>['en_attente','payee','preparation','expediee'].includes(o.status) && o.channel!=='caisse')) return 'commande';
+  if(c.abandoned.length) return 'contact';
+  if(os.length) return 'livre';
+  return c.all.length ? 'perdu' : 'contact';
+}
+function crmList(){
+  return buildContacts().map(c=>{ const d = (S.crm||{})[c.key]||{}, lastO = c.all.reduce((t,o)=>Math.max(t,o.createdAt||0),0);
+    const manual = d.stage && (d.stageAt||0) >= lastO && !(d.stage==='commande' && crmAuto(c)==='livre');
+    const log = d.log||[], last = Math.max(lastO, c.lastCart||0, log.length?log[log.length-1].at:0, d.createdAt||0);
+    return {...c, d, stage: manual?d.stage:crmAuto(c), pend:c.all.filter(crmPending), last, next:d.next||null}; })
+    .sort((a,b)=>b.last-a.last);
+}
+const crmFind = key => crmList().find(c=>c.key===key);
+async function crmSave(key, ch, entry){
+  const old = (S.crm||{})[key]||{}, c = buildContacts().find(x=>x.key===key)||{};
+  const d = {...old, name:old.name||c.name||'', phone:old.phone||c.phone||'', createdAt:old.createdAt||Date.now(), ...ch, updatedAt:Date.now()}; delete d.id;
+  if(entry) d.log = [...(old.log||[]), {at:Date.now(), ...entry}].slice(-200);
+  await put('crm', key, d); S.crm = {...S.crm, [key]:{id:key, ...d}}; schedule(); return d;
+}
+function crmMsg(c){ const hi = `Bonjour ${firstName(c.name)||''}`.trim()+' 😊 ', shop = S.settings.shopName, o = c.pend[0];
+  if(o) return hi+`C’est ${shop}. Votre commande ${o.number} (${(o.items||[]).map(i=>i.qty+' × '+i.name).slice(0,3).join(', ')}) de ${fmt(o.total||0).replace(/[\u202f\u00a0]/g,' ')} est en attente. Souhaitez-vous la confirmer pour que nous préparions la livraison ?`;
+  if(c.abandoned.length) return hi+`C’est ${shop}. Vous avez laissé ${(c.abandoned[0].lines||[]).map(l=>l.name).slice(0,2).join(' et ')||'des articles'} dans votre panier. Avez-vous une question avant de commander ?`;
+  return hi+`C’est ${shop}. `; }
+const crmBtns = c => `<button class="btn wa sm" data-a="crmWa" data-id="${esc(c.key)}">${WA_ICON}WhatsApp</button><button class="btn ghost sm" data-a="crmCall" data-id="${esc(c.key)}">📞 Appeler</button><button class="btn ghost sm" data-a="crmOpen" data-id="${esc(c.key)}">Fiche</button>`;
+function crmCard(c, extra){ return `<div class="crm-c"><button class="crm-h" data-a="crmOpen" data-id="${esc(c.key)}"><span><b>${esc(c.name||'Sans nom')}</b><small class="muted">${esc(intlPhone(c.phone))}</small></span><span class="pill ${({contact:'warn',discussion:'info',commande:'info',livre:'ok',perdu:'bad'})[c.stage]}">${crmLabel(c.stage)}</span></button>
+  <div class="small">${extra || [c.orders?`${c.orders} achat${c.orders>1?'s':''} · <b>${fmt(c.spent)}</b>`:'Pas encore d’achat', c.pend.length?`<b style="color:var(--indigo)">${c.pend.length} en attente · ${fmt(c.pend.reduce((t,o)=>t+(o.total||0),0))}</b>`:'', c.abandoned.length?'🛒 Panier abandonné':'', c.last?'Dernière activité : '+dateFr(c.last):''].filter(Boolean).join(' · ')}</div>
+  ${c.next?`<div class="small" style="color:${c.next.at<Date.now()?'var(--danger)':'var(--indigo)'}">🔔 ${crmWhen(c.next.at)}${c.next.txt?' : '+esc(c.next.txt):''}</div>`:''}${c.optOut?'<div class="small muted">🚫 Ne veut plus de publicité</div>':''}
+  <div class="crm-b">${crmBtns(c)}</div></div>`; }
+function paneCrm(){
+  if(isServer() && S.audCarts===null && window.loadAudienceCarts) window.loadAudienceCarts();
+  const all = crmList(), eod = new Date(); eod.setHours(23,59,59,999);
+  const due = all.filter(c=>c.next && c.next.at<=eod.getTime()).sort((a,b)=>a.next.at-b.next.at), later = all.filter(c=>c.next && c.next.at>eod.getTime()).length;
+  const pend = all.filter(c=>c.pend.length && c.stage!=='perdu').sort((a,b)=>Math.min(...a.pend.map(o=>o.createdAt||0))-Math.min(...b.pend.map(o=>o.createdAt||0))), pv = pend.reduce((t,c)=>t+c.pend.reduce((u,o)=>u+(o.total||0),0),0), pn = pend.reduce((t,c)=>t+c.pend.length,0);
+  const noTel = S.orders.filter(o=>crmPending(o) && !phoneKey((o.customer||{}).phone)).length;
+  const f = S.crmStage||'all', q = (S.crmQ||'').trim().toLowerCase(), qd = q.replace(/\D/g,'');
+  const rows = all.filter(c=>(f==='all'||c.stage===f) && (!q || String(c.name).toLowerCase().includes(q) || (qd.length>1 && String(c.phone).replace(/\D/g,'').includes(qd)))), max = S.crmMax||40;
+  return `<div class="toolbar"><h2 style="font-size:24px;flex:1">CRM · Suivi des clients</h2><button class="btn primary" data-a="crmNew">＋ Nouveau prospect</button></div>
+  <div class="kpis"><div class="kpi"><span>Contacts</span><b>${all.length}</b></div><div class="kpi"><span>Clients qui ont acheté</span><b>${all.filter(c=>c.orders).length}</b></div><div class="kpi"><span>À récupérer (en attente)</span><b style="color:var(--indigo)">${fmt(pv)}</b></div><div class="kpi"><span>Rappels du jour</span><b>${due.length}</b>${later?`<span class="small">${later} plus tard</span>`:''}</div></div>
+  ${due.length?`<div class="panel"><h3>🔔 À faire aujourd’hui</h3><div class="crm-g">${due.map(c=>`<div class="crm-c"><div><b>${esc(c.name||'Sans nom')}</b> <span class="small" style="color:${c.next.at<Date.now()?'var(--danger)':'var(--indigo)'}">${crmWhen(c.next.at)}</span></div><div class="small">${esc(c.next.txt||'À rappeler')}</div><div class="crm-b"><button class="btn primary sm" data-a="crmDone" data-id="${esc(c.key)}">✓ Fait</button>${crmBtns(c)}</div></div>`).join('')}</div></div>`:''}
+  ${pend.length?`<div class="panel"><h3>⏳ Commandes en attente à relancer</h3><p class="small muted" style="margin:-4px 0 12px">${pn} commande${pn>1?'s':''} pour ${fmt(pv)}, la plus ancienne en premier. Le message WhatsApp est déjà écrit : vous le relisez, puis vous l’envoyez.</p><div class="crm-g">${pend.slice(0,S.crmPendAll?999:6).map(c=>crmCard(c, c.pend.map(o=>`<b>${esc(o.number)}</b> · ${fmt(o.total||0)} · ${dateFr(o.createdAt)}<br><span class="muted">${esc((o.items||[]).map(i=>i.qty+' × '+i.name).slice(0,3).join(', '))}</span>`).join('<br>'))).join('')}</div>${pend.length>6&&!S.crmPendAll?`<button class="btn ghost" data-a="crmPendAll" style="margin-top:12px">Voir les ${pend.length} clients</button>`:''}</div>`:''}
+  ${noTel?`<p class="small muted">${noTel} commande${noTel>1?'s':''} en attente sans numéro de téléphone : voir Gestion › Commandes.</p>`:''}
+  <div class="panel"><h3>👥 Tous les contacts</h3><label class="sr" for="crmQ">Rechercher</label><input class="input" id="crmQ" data-in="crmQ" value="${esc(S.crmQ||'')}" placeholder="Nom ou téléphone…" style="margin-bottom:12px">
+    <div class="cats"><button aria-pressed="${f==='all'}" data-a="crmStage" data-v="all">Tous (${all.length})</button>${CRM_ST.map(([k,l])=>`<button aria-pressed="${f===k}" data-a="crmStage" data-v="${k}">${l} (${all.filter(c=>c.stage===k).length})</button>`).join('')}</div>
+    ${rows.length?`<div class="crm-g">${rows.slice(0,max).map(c=>crmCard(c)).join('')}</div>${rows.length>max?`<button class="btn ghost" data-a="crmMore" style="margin-top:12px">Voir plus (${rows.length-max})</button>`:''}`:'<p class="muted">Aucun contact ici pour l’instant.</p>'}</div>`;
+}
+const crmLocal = t => { const d = new Date(t - new Date(t).getTimezoneOffset()*6e4); return d.toISOString().slice(0,16); };
+function crmOpen(key){ const c = crmFind(key); if(!c) return toast('Contact introuvable');
+  const ev = [...c.all.map(o=>({at:o.createdAt||0, h:`🧾 <b>${esc(o.number||'')}</b> · ${fmt(o.total||0)} · ${o.channel==='caisse'?'Caisse':esc((STATUS[o.status]||{}).label||o.status)}<div class="muted small">${esc((o.items||[]).map(i=>i.qty+' × '+i.name).slice(0,4).join(', '))}</div>`, o:o.id})),
+    ...c.carts.map(x=>({at:x.updatedAt||0, h:`🛒 Panier laissé · ${fmt(x.value||0)}<div class="muted small">${esc((x.lines||[]).map(l=>l.name).slice(0,4).join(', '))}</div>`})),
+    ...(c.d.log||[]).map(l=>({at:l.at, h:`${({note:'📝',call:'📞',wa:'💬',stage:'🔀',rem:'🔔'})[l.t]||'•'} ${esc(l.x||'')}${l.by?` <span class="muted small">· ${esc(l.by)}</span>`:''}`}))].sort((a,b)=>b.at-a.at).slice(0,80);
+  const cl = (S.clients||[]).find(x=>phoneKey(x.phone)===key), cust = (c.all.find(o=>(o.customer||{}).address)||{}).customer||{}, due = cl?partyBalance('client',cl.id):0;
+  const tm = new Date(); tm.setDate(tm.getDate()+1); tm.setHours(10,0,0,0);
+  $('#overlay').innerHTML = `<div class="scrim" data-a="closeAll"><div class="modal wide" role="dialog" aria-modal="true" aria-label="Fiche client"><div class="m-h"><h2>${esc(c.name||'Sans nom')}</h2><button class="x" data-a="closeAll" aria-label="Fermer">×</button></div><div class="m-b">
+    <p style="margin:0 0 10px">${esc(intlPhone(c.phone))}${cust.address||cust.city?`<br><span class="muted small">${esc([cust.address,cust.city].filter(Boolean).join(', '))}</span>`:''}${cl&&cl.note?`<br><span class="muted small">${esc(cl.note)}</span>`:''}${c.d.src?`<br><span class="muted small">Vient de : ${esc(c.d.src)}</span>`:''}</p>
+    <div class="crm-b" style="margin-bottom:14px"><button class="btn wa sm" data-a="crmWa" data-id="${esc(key)}">${WA_ICON}WhatsApp</button><button class="btn ghost sm" data-a="crmCall" data-id="${esc(key)}">📞 Appeler</button></div>
+    <div class="kpis crm-k"><div class="kpi"><span>Achats</span><b>${c.orders}</b></div><div class="kpi"><span>Dépensé</span><b>${fmt(c.spent)}</b></div>${c.pend.length?`<div class="kpi"><span>En attente</span><b>${fmt(c.pend.reduce((t,o)=>t+(o.total||0),0))}</b></div>`:''}${due>0?`<div class="kpi"><span>Crédit à encaisser</span><b>${fmt(due)}</b></div>`:''}</div>
+    <h3>Où en est ce client ?</h3><div class="cats" style="flex-wrap:wrap">${CRM_ST.map(([k,l])=>`<button aria-pressed="${c.stage===k}" data-a="crmSet" data-id="${esc(key)}" data-v="${k}">${l}</button>`).join('')}</div>
+    <h3>🔔 Rappel</h3>${c.next?`<p class="small" style="margin:0 0 8px"><b>${crmWhen(c.next.at)}</b>${c.next.txt?' : '+esc(c.next.txt):''} <button class="btn primary sm" data-a="crmDone" data-id="${esc(key)}" data-v="fiche">✓ Fait</button></p>`:''}
+    <div class="row" style="align-items:flex-end"><div class="field"><label for="crm-at">Date et heure</label><input class="input" id="crm-at" type="datetime-local" value="${crmLocal(c.next?c.next.at:tm.getTime())}"></div><div class="field" style="flex:2 1 200px"><label for="crm-txt">À faire</label><input class="input" id="crm-txt" maxlength="160" value="${esc(c.next?c.next.txt||'':'')}" placeholder="ex. Rappeler pour la livraison"></div></div><button class="btn ghost" data-a="crmRem" data-id="${esc(key)}">Enregistrer le rappel</button>
+    <h3 style="margin-top:18px">📝 Ajouter une note</h3><textarea class="input" id="crm-note" maxlength="600" style="min-height:70px" placeholder="ex. Veut la montre en noir, préfère être livré samedi"></textarea><button class="btn ghost" data-a="crmNote" data-id="${esc(key)}" style="margin-top:8px">Ajouter la note</button>
+    <h3 style="margin-top:18px">Historique</h3>${ev.length?ev.map(e=>`<div class="crm-ev"><div style="flex:1;min-width:0">${e.h}<div class="muted small">${dateFr(e.at)}</div></div>${e.o?`<button class="btn ghost sm" data-a="orderDetail" data-id="${esc(e.o)}">Voir</button>`:''}</div>`).join(''):'<p class="muted small">Rien pour l’instant.</p>'}
+    ${(S.crm||{})[key]?`<button class="btn danger sm" data-a="crmDel" data-id="${esc(key)}" style="margin-top:16px">Effacer le suivi (notes, rappel, étape)</button>`:''}</div></div></div>`; }
+function crmNew(){ $('#overlay').innerHTML = `<div class="scrim" data-a="closeAll"><div class="modal" role="dialog" aria-modal="true" aria-label="Nouveau prospect"><div class="m-h"><h2>Nouveau prospect</h2><button class="x" data-a="closeAll" aria-label="Fermer">×</button></div><div class="m-b">
+    <div class="field"><label for="cn-name">Nom</label><input class="input" id="cn-name" maxlength="80"></div><div class="field"><label for="cn-phone">Téléphone *</label><input class="input" id="cn-phone" type="tel" inputmode="tel" placeholder="ex. 76 00 00 00"></div>
+    <div class="field"><label for="cn-src">Vient de</label><select class="input" id="cn-src">${['WhatsApp','Facebook','Instagram','TikTok','Bouche à oreille','Passage en boutique','Autre'].map(x=>`<option>${x}</option>`).join('')}</select></div>
+    <div class="field"><label for="cn-note">Ce qu’il cherche</label><textarea class="input" id="cn-note" maxlength="600" style="min-height:70px"></textarea></div><div class="small" id="cn-err" role="alert" style="color:var(--danger)"></div></div>
+    <div class="m-f"><button class="btn ghost" data-a="closeAll">Annuler</button><button class="btn primary" data-a="crmCreate">Ajouter</button></div></div></div>`; }
+async function crmAct(a, el, id){ try{
+  if(a==='crmOpen') return crmOpen(id);
+  if(a==='crmNew') return crmNew();
+  if(a==='crmStage'){ S.crmStage = el.dataset.v; S.crmMax = 40; return schedule(); }
+  if(a==='crmMore'){ S.crmMax = (S.crmMax||40)+40; return schedule(); }
+  if(a==='crmPendAll'){ S.crmPendAll = true; return schedule(); }
+  if(a==='crmCreate'){ const phone = $('#cn-phone').value.trim(), key = phoneKey(phone), name = $('#cn-name').value.trim(), note = $('#cn-note').value.trim();
+    if(!key){ $('#cn-err').textContent = 'Entrez un numéro de téléphone valide (8 chiffres au moins).'; return; }
+    if(crmFind(key)){ toast('Ce contact existe déjà : voici sa fiche'); return crmOpen(key); }
+    await crmSave(key, {name, phone, src:$('#cn-src').value, stage:'contact', stageAt:Date.now()}, note?{t:'note', x:note}:null); toast('Prospect ajouté'); return crmOpen(key); }
+  const c = crmFind(id); if(!c) return;
+  if(a==='crmWa'){ window.open(`https://wa.me/${waNumber(c.phone)}?text=${encodeURIComponent(crmMsg(c))}`, '_blank', 'noopener'); await crmSave(id, {}, {t:'wa', x:'WhatsApp ouvert'}); }
+  if(a==='crmCall'){ location.href = 'tel:'+intlPhone(c.phone); await crmSave(id, {}, {t:'call', x:'Appel lancé'}); }
+  if(a==='crmSet'){ if(c.stage===el.dataset.v) return; await crmSave(id, {stage:el.dataset.v, stageAt:Date.now()}, {t:'stage', x:'Étape : '+crmLabel(el.dataset.v)}); crmOpen(id); }
+  if(a==='crmNote'){ const x = $('#crm-note').value.trim(); if(!x) return toast('Écrivez d’abord la note'); await crmSave(id, {}, {t:'note', x}); toast('Note ajoutée'); crmOpen(id); }
+  if(a==='crmRem'){ const at = new Date($('#crm-at').value).getTime(), txt = $('#crm-txt').value.trim(); if(!at) return toast('Choisissez une date et une heure'); if(at<Date.now()) return toast('Choisissez une heure à venir');
+    await crmSave(id, {next:{at, txt}}, {t:'rem', x:`Rappel prévu : ${crmWhen(at)}${txt?' ('+txt+')':''}`}); toast('🔔 Rappel enregistré'); crmOpen(id); }
+  if(a==='crmDone'){ await crmSave(id, {next:null}, {t:'rem', x:'Rappel fait'+(c.next&&c.next.txt?' : '+c.next.txt:'')}); toast('Rappel terminé'); if(el.dataset.v==='fiche') crmOpen(id); }
+  if(a==='crmDel'){ if(!confirmTwice(el)) return; await del('crm', id); const n = {...S.crm}; delete n[id]; S.crm = n; closeAll(); schedule(); toast('Suivi effacé'); }
+}catch(e){ dbErr(e); } }
+
 const DAYms = 864e5;
 function segments(contacts){
   const vipMin = Math.max(100000, (()=>{ const v = contacts.filter(c=>c.orders).map(c=>c.spent).sort((a,b)=>b-a); return v.length>=10 ? v[Math.floor(v.length*0.1)] : Infinity; })());
   const seg = [
+    ['pending', '⏳ Commandes en attente', c=>c.all.some(crmPending), 'Ont commandé mais la commande n’est pas encore confirmée ni payée : à relancer en premier.'],
     ['abandon_new', '🛒 Paniers abandonnés · jamais acheté', c=>c.abandoned.length && !c.orders, 'Ont rempli un panier sans commander : à convaincre.'],
     ['abandon_client', '🛒 Paniers abandonnés · déjà clients', c=>c.abandoned.length && c.orders, 'Clients qui ont laissé un nouveau panier : à relancer en douceur.'],
     ['buyers', '✅ Tous les acheteurs', c=>c.orders>0, 'Toutes les personnes qui ont déjà acheté.'],
@@ -3141,6 +3249,7 @@ function segments(contacts){
   return seg.map(([k,l,f,d])=>({key:k, label:l, desc:d, list:contacts.filter(c=>!c.optOut && f(c))}));
 }
 const TPL = {
+  pending: 'Bonjour {prenom} 😊 Votre commande chez {boutique} est toujours en attente. Souhaitez-vous la confirmer pour que nous préparions la livraison ? Une question ? Répondez simplement à ce message.',
   abandon_new: 'Bonjour {prenom} 😊 Vous avez regardé nos articles sans finaliser votre commande. Découvrez {produit} à {prix} : {lien}{code}\nLivraison à Bamako, paiement Orange Money, Wave ou à la livraison.',
   abandon_client: 'Bonjour {prenom}, merci d’être client chez {boutique} ! Votre panier vous attend, et nous pensons que {produit} ({prix}) va vous plaire : {lien}{code}',
   buyers: 'Bonjour {prenom} 👋 Merci pour votre confiance ! Nouveauté chez {boutique} : {produit} à {prix}. Commandez ici : {lien}{code}',
@@ -6337,8 +6446,8 @@ function paneTransport(){
   ${Object.keys(CITIES).map(k=>`<datalist id="tr-cities-${k}">${CITIES[k].map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join('')}
   <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" data-a="trAddCar">+ Ajouter une compagnie</button>${CARRIER_SUGG.some(([n])=>!list.some(c=>normCity(c.name)===normCity(n)))?'<button class="btn ghost" data-a="trSugg">📋 Ajouter des compagnies connues (à vérifier)</button>':''}<button class="btn primary" data-a="trSave">Enregistrer</button></div>`;
 }
-const ADMIN_GROUPS = [['pilot','📊 Pilotage',['dash','orders','carts','alerts']],['cat','📦 Catalogue',['products','stock','bundles','catalog','plan','trends','ds']],['mkt','📣 Marketing',['promos','affiliates','reviews','blog','studio','social','audience','visi','pub']],['cli','💬 Clients',['pros','msgr']],['set','⚙️ Réglages',['company','payments','transport','team','secu']]];
-const TABS = [['dash','Tableau de bord'],['products','Produits'],['stock','Stock & inventaire'],['bundles','Lots'],['orders','Commandes'],['ds','Dropshipping'],['trends','Tendances'],['catalog','Catalogue PDF'],['visi','Google & Facebook'],['plan','Plan du magasin'],['msgr','Messenger et Instagram'],['secu','Sécurité'],['promos','Codes promo'],['affiliates','Ambassadeurs'],['reviews','Avis clients'],['blog','Conseils (blog)'],['studio','Studio réseaux'],['audience','Clients & retargeting'],['pros','Clients pro'],['pub','Rentabilité pub'],['alerts','Alertes clients'],['carts','Assistant & paniers'],['company','Société'],['social','Calendrier réseaux'],['transport','Transport'],['payments','Paiements'],['team','Équipe']];
+const ADMIN_GROUPS = [['pilot','📊 Pilotage',['dash','orders','carts','alerts']],['cat','📦 Catalogue',['products','stock','bundles','catalog','plan','trends','ds']],['mkt','📣 Marketing',['promos','affiliates','reviews','blog','studio','social','audience','visi','pub']],['cli','💬 Clients',['crm','pros','msgr']],['set','⚙️ Réglages',['company','payments','transport','team','secu']]];
+const TABS = [['dash','Tableau de bord'],['products','Produits'],['stock','Stock & inventaire'],['bundles','Lots'],['orders','Commandes'],['ds','Dropshipping'],['trends','Tendances'],['catalog','Catalogue PDF'],['visi','Google & Facebook'],['plan','Plan du magasin'],['msgr','Messenger et Instagram'],['secu','Sécurité'],['promos','Codes promo'],['affiliates','Ambassadeurs'],['reviews','Avis clients'],['blog','Conseils (blog)'],['studio','Studio réseaux'],['audience','Clients & retargeting'],['crm','CRM · Suivi clients'],['pros','Clients pro'],['pub','Rentabilité pub'],['alerts','Alertes clients'],['carts','Assistant & paniers'],['company','Société'],['social','Calendrier réseaux'],['transport','Transport'],['payments','Paiements'],['team','Équipe']];
 /* --- Gestion › Conseils --- */
 function blogIdeas(){
   const city = S.settings.city||'Bamako', live = S.products.filter(p=>p.active!==false), cats = [...new Set(live.map(p=>p.category).filter(Boolean))];
@@ -6425,7 +6534,7 @@ function articleForm(a0){
 }
 function viewAdmin(){
   const pending = S.orders.filter(o=>o.status==='en_attente'||(o.status==='payee'&&!o.stockApplied)).length;
-  const panes = {dash:paneDash, products:paneProducts, stock:paneStock, bundles:paneBundles, orders:paneOrders, ds:paneDs, trends:paneTrends, catalog:paneCatalog, visi:paneVisi, plan:panePlan, msgr:paneMsgr, secu:paneSecu, promos:panePromos, affiliates:paneAffiliates, reviews:paneReviews, blog:paneBlog, studio:paneStudio, audience:paneAudience, pub:panePub, pros:panePros, company:paneCompany, social:paneSocial, transport:paneTransport, alerts:()=>watchersPanel()+(window.paneAlerts?window.paneAlerts():''), carts:()=>window.paneCarts?window.paneCarts():'', payments:panePayments, team:paneTeam};
+  const panes = {dash:paneDash, products:paneProducts, stock:paneStock, bundles:paneBundles, orders:paneOrders, ds:paneDs, trends:paneTrends, catalog:paneCatalog, visi:paneVisi, plan:panePlan, msgr:paneMsgr, secu:paneSecu, promos:panePromos, affiliates:paneAffiliates, reviews:paneReviews, blog:paneBlog, studio:paneStudio, audience:paneAudience, crm:paneCrm, pub:panePub, pros:panePros, company:paneCompany, social:paneSocial, transport:paneTransport, alerts:()=>watchersPanel()+(window.paneAlerts?window.paneAlerts():''), carts:()=>window.paneCarts?window.paneCarts():'', payments:panePayments, team:paneTeam};
   const vis = TABS.filter(([k])=>(!['alerts','carts'].includes(k)||isServer()) && (k!=='pub'||isGerant())), lab = Object.fromEntries(vis);
   const groups = ADMIN_GROUPS.map(([g,gl,ks])=>[g,gl,ks.filter(k=>lab[k])]).filter(x=>x[2].length);
   const rest = vis.map(t=>t[0]).filter(k=>!groups.some(x=>x[2].includes(k))); if(rest.length) groups[groups.length-1][2].push(...rest);
@@ -7281,6 +7390,7 @@ document.addEventListener('input', e=>{
   if(k==='q'){ S.q = e.target.value; if(S.view!=='shop'){ S.view='shop'; } schedule(); }
   if(k==='aq'){ S.aq = e.target.value; schedule(); }
   if(k==='pq'){ S.pq = e.target.value; schedule(); }
+  if(k==='crmQ'){ S.crmQ = e.target.value; schedule(); }
   if(k==='cpq'){ catPdfState().q = e.target.value; schedule(); }
   if(e.target.id==='cp-title'){ catPdfState().title = e.target.value.slice(0,60); }
   if(e.target.id==='cp-cat'){ catPdfState().cat = e.target.value; schedule(); }
@@ -7438,6 +7548,7 @@ document.addEventListener('click', async e=>{
     case 'drivers': driversDialog(); break;
     case 'drvToggle': { const d = S.drivers.find(x=>x.id===id); if(d){ try{ await patch('drivers', id, {active:d.active===false}); setTimeout(driversDialog, 300); }catch(err){ dbErr(err); } } break; }
     case 'proofSend': { const o = S.orders.find(x=>x.id===id); if(o) shareProof(o); break; }
+    case 'crmOpen': case 'crmNew': case 'crmStage': case 'crmMore': case 'crmPendAll': case 'crmCreate': case 'crmWa': case 'crmCall': case 'crmSet': case 'crmNote': case 'crmRem': case 'crmDone': case 'crmDel': crmAct(el.dataset.a, el, id); break;
     case 'audSeg': S.audSeg = el.dataset.v; schedule(); break;
     case 'audOpt': { const k = id; if(!confirmTwice(el)) break; try{ await put('contact-flags', k, {optOut:true, at:Date.now()}); toast('Ce contact ne recevra plus vos campagnes'); }catch(err){ dbErr(err); } break; }
     case 'cpWa': { const d = campaignDraft(); if(!d.recips.length){ toast('Aucun contact dans les segments choisis.'); break; } await saveCampaign(d); waSender(d); S.audCid = null; break; }
