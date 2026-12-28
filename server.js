@@ -222,7 +222,7 @@ function publicSettings() {
     deal: dealNow(s), season: { mode: String(s.seasonMode || 'auto').slice(0, 20), title: String(s.seasonTitle || '').slice(0, 80), sub: String(s.seasonSub || '').slice(0, 160), picks: Array.isArray(s.seasonPicks) ? s.seasonPicks.filter(validId).slice(0, 12) : [] },
     bmDict: String(s.bmDict || '').slice(0, 8000), bmOn: s.bmOn !== false, giftCardsOn: s.giftCardsOn !== false,
     headerSub: s.headerSub || '', legalName: s.legalName || '', legalForm: s.legalForm || '', capital: s.capital || '', rccm: s.rccm || '', nif: s.nif || '', address: s.address || '', country: s.country || '', whatsapp: s.whatsapp || '', phone2: s.phone2 || '', email: s.email || '', hours: s.hours || '', receiptNote: s.receiptNote || '',
-    affDays: s.affDays || 30, siteUrl: s.siteUrl || '', aboutText: String(s.aboutText || '').slice(0, 6000),
+    plus: PLUS.pub(), affDays: s.affDays || 30, siteUrl: s.siteUrl || '', aboutText: String(s.aboutText || '').slice(0, 6000),
     assistant: !!env.ANTHROPIC_API_KEY && s.assistantOn !== false, assistantName: s.assistantName || 'Fanta',
     assistantPhoto: /^data:image\/(png|jpeg|webp);base64,/.test(s.assistantPhoto || '') && s.assistantPhoto.length < 200000 ? s.assistantPhoto : '',
     featuredPromo: s.featuredPromo && s.featuredPromo.code ? { code: s.featuredPromo.code, type: s.featuredPromo.type, value: s.featuredPromo.value, minOrder: s.featuredPromo.minOrder || 0, expiresAt: s.featuredPromo.expiresAt || '' } : null };
@@ -1465,7 +1465,7 @@ setInterval(async () => {
 /* Petit point de contact pour un service de réveil (cron-job.org, UptimeRobot) : garde la boutique éveillée pour publier à l'heure */
 app.get('/api/ping', (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, t: Date.now(), v: appVer() }));
 /* Version du site : change à chaque mise en ligne, pour que les téléphones qui gardent l'ancienne page se mettent à jour */
-let APP_VER = ''; const appVer = () => { if (!APP_VER) { const h = crypto.createHash('sha256').update(INDEX_HTML || ''); try { h.update(fs.readFileSync(path.join(__dirname, 'public', 'adapter.js'))); } catch (e) {} APP_VER = h.digest('hex').slice(0, 12); } return APP_VER; };
+let APP_VER = ''; const appVer = () => { if (!APP_VER) { const h = crypto.createHash('sha256').update(INDEX_HTML || ''); for (const f of ['adapter.js', 'plus.js']) try { h.update(fs.readFileSync(path.join(__dirname, 'public', f))); } catch (e) {} APP_VER = h.digest('hex').slice(0, 12); } return APP_VER; };
 
 /* Titre SEO et méta-description d'un produit, rédigés par l'assistante */
 app.post('/api/admin/ai/seo', requireStaff, h(async (req, res) => {
@@ -2557,7 +2557,7 @@ app.delete('/api/admin/:col/:id', requireStaff, h((req, res) => {
   if (!AUDIT_SKIP.has(col)) audit(req.user, 'delete', { col, id, label: auditLabel(col, prev, id) });
 }));
 /* ================= Sauvegardes automatiques (chaque nuit, 5 dernières gardées, chiffrées) ================= */
-const BK_SKIP = new Set(['product-images', 'review-images', 'delivery-photos', 'driver-pos', 'social-usage', 'visits', 'lp-stats']);
+const BK_SKIP = new Set(['claim-photos', 'product-images', 'review-images', 'delivery-photos', 'driver-pos', 'social-usage', 'visits', 'lp-stats']);
 const bkEnc = buf => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', DATA_KEY, iv), d = Buffer.concat([c.update(buf), c.final()]); return Buffer.concat([Buffer.from('FFMBK1'), iv, c.getAuthTag(), d]); };
 const bkDec = buf => { if (buf.subarray(0, 6).toString() !== 'FFMBK1') throw httpErr(400, 'Sauvegarde illisible.'); const dc = crypto.createDecipheriv('aes-256-gcm', DATA_KEY, buf.subarray(6, 18)); dc.setAuthTag(buf.subarray(18, 34)); return Buffer.concat([dc.update(buf.subarray(34)), dc.final()]); };
 async function makeBackup(kind = 'auto', by = '') {
@@ -2647,7 +2647,7 @@ app.post('/api/orders/:id/forget', h((req, res) => {
   const owed = digits.length === 8 && allDocs('clients').some(c => String(c.phone || '').replace(/\D/g, '').slice(-8) === digits && partyBalanceS(c.id) > 0);
   if (owed) throw httpErr(400, 'Un montant reste à régler auprès de la boutique : contactez-nous pour effacer vos données.');
   for (const x of mine) patchDoc('orders', x.id, { customer: { name: 'Client effacé', phone: '', address: '', city: x.customer?.city || '', note: '', country: x.customer?.country || 'ML' }, forgotten: Date.now() });
-  if (digits.length === 8) { store.del('crm', digits); for (const c of allDocs('clients')) if (String(c.phone || '').replace(/\D/g, '').slice(-8) === digits) store.del('clients', c.id);
+  if (digits.length === 8) { store.del('crm', digits); PLUS.forget(digits); for (const c of allDocs('clients')) if (String(c.phone || '').replace(/\D/g, '').slice(-8) === digits) store.del('clients', c.id);
     for (const c of allDocs('carts')) if (String(c.contact?.phone || '').replace(/\D/g, '').slice(-8) === digits) store.del('carts', c.id); }
   for (const s of allDocs('push-subs')) if ((s.orders || []).some(x => mine.some(m => m.id === x))) store.del('push-subs', s.id);
   audit(null, 'privacy', { what: `Données effacées à la demande du client (${mine.length} commande(s))`, email: 'client' });
@@ -3259,6 +3259,9 @@ app.get('/catalogue.csv', (req, res) => {
   }
   res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-cache' }).send(rows.map(r => r.map(q).join(',')).join('\n'));
 });
+
+/* Épargne, listes de cadeaux, questions, service après-vente, recherche par photo, roue (voir plus.js) */
+const PLUS = require('./plus.js')(app, { h, httpErr, limited, getDoc, allDocs, putDoc, patchDoc, store, validId, safeEq, settings, money, notify, BASE_URL, requireStaff, requireManager, rnd, randomToken, manualPay, applyStock, expandItems, hasVar, isDsS, isPartnerS, unitPrice, dealUnit, askClaude, parseAIJson, aiWhy, hasAI: () => !!env.ANTHROPIC_API_KEY, audit, newOrderId, phoneKey, today, addDays });
 
 /* Scripts du site (adapter.js, sw.js) : toujours revérifiés (réponse 304 sans données s'ils n'ont pas changé), pour qu'une mise à jour arrive tout de suite */
 app.use(express.static(path.join(__dirname, 'public'), { index: false, maxAge: '1h', setHeaders: (res, file) => { if (/\.(js|webmanifest)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); } }));
