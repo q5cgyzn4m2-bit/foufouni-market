@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Plan 3D du magasin</title><link rel="icon" href="/icon-192.png">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@700&family=Manrope:wght@500;700;800&display=swap');
+*{box-sizing:border-box;margin:0}html,body{height:100%;overflow:hidden;background:#0d0b08;color:#f4ecdc;font-family:Manrope,system-ui,sans-serif}
+#vp{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#2b2419,#0d0b08 75%)}
+#cam,#cam .g{position:absolute;left:0;top:0;width:0;height:0;-webkit-transform-style:preserve-3d;transform-style:preserve-3d}
+#cam{left:50%;top:50%;transition:transform 2.4s cubic-bezier(.45,.05,.25,1)}#cam.tour{transition:transform 9s ease-in-out}#cam.cut{transition:none}
+.f{position:absolute;left:0;top:0;transform-origin:0 0;-webkit-transform-origin:0 0}
+.floor{background:#1d1811;background-image:linear-gradient(rgba(227,194,126,.09) 2px,transparent 2px),linear-gradient(90deg,rgba(227,194,126,.09) 2px,transparent 2px);background-size:150px 150px}
+.wall{background:linear-gradient(#3a3123,#241e15)}
+.back{background:linear-gradient(#5a4a33,#40341f)}.side{background:linear-gradient(90deg,#33281a,#4a3b27)}.board{background:linear-gradient(#5b482e,#8a6f48)}
+.edge{background:linear-gradient(#d9b775,#a5803f);color:#1a140b;font-size:9px;font-weight:800;line-height:12px;text-align:center}
+.base{background:#2c2317}.sign{background:linear-gradient(#e9cf94,#c49a4f);color:#17120a;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:32px;border-radius:10px 10px 0 0;white-space:nowrap;overflow:hidden;padding:0 10px}
+.tag{font-size:13px;font-weight:800;text-align:center;color:#17120a;background:#fff;border-radius:3px;line-height:20px;white-space:nowrap}
+.pf{background:#fff;border-radius:5px;overflow:hidden;transition:opacity .8s}.pf img{display:block;width:100%;height:100%;object-fit:contain}.pf.em{display:flex;align-items:center;justify-content:center;font-size:56px}
+.pt{background:#e9e4d8;transition:opacity .8s}.ps{background:#cfc8b8;transition:opacity .8s}
+.foc .pf,.foc .pt,.foc .ps{opacity:.3}.foc .on .pf,.foc .on .pt,.foc .on .ps{opacity:1}
+.on .spin{animation:spin 5s ease-in-out infinite}@keyframes spin{0%,100%{transform:translateZ(46px) rotateY(-26deg)}50%{transform:translateZ(46px) rotateY(26deg)}}
+.halo{border:5px solid #ffd67a;border-radius:10px;box-shadow:0 0 34px 8px rgba(255,205,100,.75),inset 0 0 26px rgba(255,205,100,.5);animation:halo 1.2s ease-in-out infinite}@keyframes halo{50%{opacity:.45}}
+.pin{font-size:54px;line-height:60px;width:80px;text-align:center;color:#ffd67a;text-shadow:0 0 14px #000;animation:pin 1s ease-in-out infinite}@keyframes pin{50%{margin-top:-16px}}
+#top{position:absolute;left:3vw;top:3vh;font:700 4.4vh 'Cormorant Garamond',Georgia,serif;color:#e3c27e;text-shadow:0 2px 12px #000}#top{transition:opacity .6s}.foc #top,.foc #msg{opacity:0}#top small{display:block;font:600 1.9vh Manrope,sans-serif;color:#cfc3ab}
+#hud{position:absolute;right:2.5vw;top:50%;width:33vw;max-width:680px;transform:translate(115%,-50%);transition:transform .9s ease;background:rgba(16,13,9,.93);border:2px solid rgba(227,194,126,.55);border-radius:2.4vh;padding:2.6vh}
+.foc #hud{transform:translate(0,-50%)}
+#hud .im{width:100%;height:27vh;object-fit:contain;background:#fff;border-radius:1.6vh;display:block}#hud .em{font-size:14vh;text-align:center;line-height:22vh}
+#hud h1{font-size:3.2vh;line-height:1.22;margin:1.6vh 0 .6vh}#hud .pr{font:700 5.2vh 'Cormorant Garamond',Georgia,serif;color:#e3c27e}#hud .pr s{font-size:2.6vh;color:#a99e88;margin-left:1vh}
+#hud .where{margin:1.2vh 0;border-top:1px solid rgba(227,194,126,.3);padding-top:1.4vh}#hud .where div{font-size:2.5vh;font-weight:700;margin:.5vh 0}#hud .where b{color:#ffd67a}#hud .no{color:#ff9d8a}
+#map{width:100%;height:17vh;display:block}
+#msg{position:absolute;left:0;right:0;bottom:3vh;text-align:center;font-size:2.4vh;font-weight:700;color:#e8dcc4;text-shadow:0 2px 10px #000;transition:opacity .6s}
+#gate{position:absolute;left:0;top:0;width:100%;height:100%;background:#0d0b08;display:none;align-items:center;justify-content:center;text-align:center;padding:24px}#gate form{max-width:560px;width:100%}
+#gate h2{font:700 38px 'Cormorant Garamond',Georgia,serif;color:#e3c27e;margin-bottom:10px}#gate p{line-height:1.5;color:#cfc3ab}#gate input{width:100%;font:800 44px Manrope,sans-serif;letter-spacing:12px;text-align:center;padding:14px;margin:18px 0;border-radius:16px;border:2px solid #e3c27e;background:#1b160f;color:#fff}#gate button{font:800 20px Manrope,sans-serif;padding:15px 34px;border:0;border-radius:999px;background:#e3c27e;color:#17120a;cursor:pointer}#err{color:#ff9d8a;min-height:26px;margin-top:12px}
+#fs{position:absolute;right:2.5vw;top:3vh;border:1px solid rgba(227,194,126,.5);background:rgba(16,13,9,.8);color:#e3c27e;border-radius:999px;padding:10px 18px;font:700 15px Manrope,sans-serif;cursor:pointer;transition:opacity .6s}.quiet #fs{opacity:0;pointer-events:none}
+@media (orientation:portrait){#hud{left:3vw;right:3vw;width:auto;max-width:none;top:auto;bottom:2vh;transform:translateY(115%);padding:14px}.foc #hud{transform:none}#hud .im{height:110px;width:110px;float:left;margin-right:14px}#hud .em{width:110px;float:left;font-size:60px;line-height:110px}#hud h1{font-size:17px;margin:0 0 4px}#hud .pr{font-size:27px}#hud .pr s{font-size:15px}#hud .where{clear:both;padding-top:8px;margin:8px 0 0}#hud .where div{font-size:15px;margin:3px 0}#map{height:90px}#top{font-size:27px}#top small{font-size:13px}#msg{font-size:15px}.foc #msg{display:none}}
+</style></head><body>
+<div id="vp"><div id="cam"></div></div><div id="top"></div><div id="hud"></div><div id="msg"></div><button id="fs" type="button">⛶ Plein écran</button>
+<div id="gate"><form><h2>Plan 3D du magasin</h2><p>Tapez le code à 6 chiffres affiché dans Gestion › Plan du magasin.</p><input id="code" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="Code de la télé"><button>Connecter cette télé</button><div id="err" role="alert"></div></form></div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)},cam=$('cam'),W=150,H=140,DEP=120,BASE=34,SIGN=62,PX=108,PD=54,R=[],P=[],room={},key='',hash='',ver='',cur=null,lastN=null,tour=0,timer=0,hold=0,D=null;
+try{key=localStorage.getItem('ffm-tv')||''}catch(e){}
+var m=/^\/tv\/(\d{6})$/.exec(location.pathname);if(m)key=m[1];
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
+function money(n){return String(Math.round(n||0)).replace(/\B(?=(\d{3})+$)/g,' ')+' FCFA'}
+function face(p,cls,w,h,t,html){var d=document.createElement('div');d.className='f '+cls;d.style.width=w+'px';d.style.height=h+'px';d.style.transform=t;if(html!=null)d.innerHTML=html;p.appendChild(d);return d}
+function grp(p,t,cls){var d=document.createElement('div');d.className='g '+(cls||'');d.style.transform=t;p.appendChild(d);return d}
+function t3(x,y,z){return'translate3d('+x+'px,'+y+'px,'+z+'px)'}
+/* Disposition : mur du fond, mur gauche, mur droit, centre. Repère : x vers la droite, y vers le bas, z vers l'entrée. */
+function layout(){var by={fond:[],gauche:[],droite:[],centre:[]},gap=50;
+ R.forEach(function(r){r.n=Math.max(1,Math.min(20,+r.shelves||1));r.c=Math.max(1,Math.min(20,+r.cols||6));r.w=r.c*W+16;r.h=BASE+r.n*H;(by[r.wall]||by.fond).push(r)});
+ function sum(l){return l.reduce(function(t,r){return t+r.w+gap},l.length?-gap:0)}
+ var sides=by.gauche.length||by.droite.length,X=Math.max(sum(by.fond)/2+(sides?DEP+260:140),sum(by.centre)/2+(sides?DEP+700:200),480),x=-sum(by.fond)/2;
+ by.fond.forEach(function(r){r.x=x+r.w/2;r.z=DEP+8;r.a=0;x+=r.w+gap});
+ var z=DEP+300;by.gauche.forEach(function(r){r.x=-X+DEP+8;r.z=z+r.w/2;r.a=90;z+=r.w+gap});var z1=z;
+ z=DEP+300;by.droite.forEach(function(r){r.x=X-DEP-8;r.z=z+r.w/2;r.a=-90;z+=r.w+gap});
+ x=-sum(by.centre)/2;by.centre.forEach(function(r){r.x=x+r.w/2;r.z=DEP+1250;r.a=0;x+=r.w+gap});
+ room={X:X,Z:Math.max(z,z1,DEP+(by.centre.length?1750:950)),H:Math.max.apply(null,R.map(function(r){return r.h}).concat([500]))+SIGN+90}}
+function build(){layout();cam.innerHTML='';var X=room.X,Z=room.Z,HH=room.H;
+ face(cam,'floor',2*X,Z,t3(-X,0,0)+' rotateX(90deg)');face(cam,'wall',2*X,HH,t3(-X,-HH,0));face(cam,'wall',Z,HH,t3(-X,-HH,0)+' rotateY(-90deg)');face(cam,'wall',Z,HH,t3(X,-HH,0)+' rotateY(-90deg)');
+ R.forEach(function(r){var g=r.el=grp(cam,t3(r.x,0,r.z)+' rotateY('+r.a+'deg)'),L=-r.w/2;r.used={};
+  face(g,'back',r.w,r.h,t3(L,-r.h,-DEP+2));face(g,'side',DEP,r.h,t3(L,-r.h,-DEP)+' rotateY(-90deg)');face(g,'side',DEP,r.h,t3(-L,-r.h,-DEP)+' rotateY(-90deg)');
+  face(g,'board',r.w,DEP,t3(L,-r.h,-DEP)+' rotateX(90deg)');face(g,'base',r.w,BASE,t3(L,-BASE,0));face(g,'sign',r.w,SIGN,t3(L,-r.h-SIGN,0),esc(r.name));
+  for(var k=1;k<=r.n;k++){var y=-(BASE+(r.n-k)*H);face(g,'board',r.w-6,DEP-6,t3(L+3,y,-DEP+5)+' rotateX(90deg)');face(g,'edge',r.w,12,t3(L,y,0))}});
+ var later=[];P.forEach(function(p){p.r=null;p.el=null;var r=p.loc&&R.filter(function(q){return q.id===p.loc.r})[0];if(!r)return;p.r=r;p.k=Math.max(0,Math.min(r.n,parseInt(p.loc.e,10)||0));p.c=Math.max(0,Math.min(r.c,parseInt(p.loc.p,10)||0));if(p.k&&p.c)put(p);else if(p.k)later.push(p)});
+ later.forEach(function(p){for(var i=1;i<=p.r.c;i++)if(!p.r.used[p.k+'-'+i]){p.auto=i;put(p);return}})}
+function put(p){var r=p.r,c=p.c||p.auto,u=p.k+'-'+c,i=r.used[u]||0;r.used[u]=i+1;p.cc=c;
+ var y=-(BASE+(r.n-p.k)*H),x=-r.w/2+8+(c-.5)*W+i*16,g=p.el=grp(r.el,t3(x,y,-52-i*24),'pr'),s=grp(g,'none','spin'),h=PX/2,d=PD/2;p.x=x;p.y=y;
+ face(s,'ps',PD,PX,t3(-h,-PX,-d)+' rotateY(-90deg)');face(s,'ps',PD,PX,t3(h,-PX,-d)+' rotateY(-90deg)');face(s,'pt',PX,PD,t3(-h,-PX,-d)+' rotateX(90deg)');
+ var f=face(s,'pf'+(p.img?'':' em'),PX,PX,t3(-h,-PX,d),p.img?'<img alt="" src="'+esc(p.img)+'">':esc(p.emoji||'📦'));
+ var im=f.querySelector('img');if(im)im.onerror=function(){f.className='f pf em';f.textContent=p.emoji||'📦'};
+ if(!i)face(r.el,'tag',88,20,t3(x-44,y+11,3),money(p.price))}
+function look(x,y,z,a,d,yaw,tilt,mode){var vw=innerWidth,vh=innerHeight,pr=vh*1.1,land=vw>vh,off=cur?(land?-vw*.17:0):0,oy=cur&&!land?-vh*.2:0;$('vp').style.perspective=$('vp').style.webkitPerspective=pr+'px';cam.className=mode||'';
+ cam.style.transform='translate3d('+off+'px,'+oy+'px,'+(pr-d)+'px) rotateX('+(-tilt)+'deg) rotateY('+(-a-yaw)+'deg) translate3d('+(-x)+'px,'+(-y)+'px,'+(-z)+'px)'}
+function overview(mode){var asp=innerWidth/innerHeight,d=Math.max(room.X*2.7*1.1/asp,room.H*1.5)+room.Z*.36;tour++;R.forEach(function(r){if(r.el)r.el.style.visibility='visible'});look(0,-room.H*.36,room.Z*.32,0,d,(tour%2?1:-1)*13,13,mode)}
+function clearF(){document.body.classList.remove('foc');[].forEach.call(document.querySelectorAll('.on'),function(e){e.classList.remove('on')});[].forEach.call(document.querySelectorAll('.halo,.pin'),function(e){e.parentNode.removeChild(e)})}
+function map(p){var X=room.X,Z=room.Z,s='<svg id="map" viewBox="'+(-X-30)+' -30 '+(2*X+60)+' '+(Z+150)+'"><rect x="'+(-X)+'" y="0" width="'+2*X+'" height="'+Z+'" rx="20" fill="#241e15" stroke="#8a7650" stroke-width="8"/>';
+ R.forEach(function(r){var on=p.r===r,v=r.a!==0,w=v?DEP:r.w,h=v?r.w:DEP,x=v?(r.a>0?r.x-DEP:r.x):r.x-r.w/2,y=v?r.z-r.w/2:r.z-DEP;s+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="'+(on?'#8a6a2f':'#4a3f2c')+'"/>';
+  if(on&&p.el){var a=r.a*Math.PI/180,px=r.x+p.x*Math.cos(a),pz=r.z-p.x*Math.sin(a);s+='<circle cx="'+px+'" cy="'+pz+'" r="'+Math.max(36,X*.05)+'" fill="#ffd67a"/>'}});
+ return s+'<text x="0" y="'+(Z+90)+'" text-anchor="middle" font-size="'+Math.max(64,X*.11)+'" fill="#cfc3ab" font-family="sans-serif">▲ Entrée</text></svg>'}
+function ord(n){return n===1?'1re':n+'e'}
+function show(id,ms){var p=P.filter(function(q){return q.id===id})[0];if(!p)return;clearF();cur=p;hold=Date.now()+(ms||9000);
+ var ok=!!p.el,w=!p.r?'<div class="no">📍 Emplacement pas encore renseigné : demandez à un vendeur</div>':'<div>🗄️ Rayon <b>'+esc(p.r.name)+'</b></div>'+(p.k?'<div>↕️ <b>'+ord(p.k)+' étagère</b> en partant du haut</div>':'')+(p.c?'<div>↔️ <b>'+ord(p.c)+' case</b> en partant de la gauche</div>':'');
+ $('hud').innerHTML=(p.img?'<img class="im" alt="" src="'+esc(p.img)+'">':'<div class="im em">'+esc(p.emoji||'📦')+'</div>')+'<h1>'+esc(p.name)+'</h1><div class="pr">'+money(p.price)+(p.cmp>p.price?'<s>'+money(p.cmp)+'</s>':'')+'</div>'+(p.ok?'':'<div class="no">Rupture de stock</div>')+'<div class="where">'+w+'</div>'+(p.r?map(p):'');
+ document.body.classList.add('foc');
+ if(!ok){if(p.r){var q=p.r;hide(q);look(q.x,-q.h/2,q.z,q.a,Math.max(900,q.w*1.2),8,6)}else overview();return}
+ p.el.classList.add('on');var r=p.r,L=-r.w/2;
+ if(p.c)face(r.el,'halo',W-6,H-10,t3(L+8+(p.cc-1)*W+3,p.y-H+12,4));else face(r.el,'halo',r.w-6,H-10,t3(L+3,p.y-H+12,4));
+ face(r.el,'pin',80,60,t3(p.x-40,p.y-H-52,30),'▼');
+ var a=r.a*Math.PI/180;hide(r);look(r.x+p.x*Math.cos(a),p.y-60,r.z-p.x*Math.sin(a),r.a,680,p.x>0?-15:15,7)}
+/* une gondole du centre entre la caméra et le rayon cherché est masquée */
+function hide(r){R.forEach(function(q){q.el.style.visibility=q!==r&&q.wall==='centre'?'hidden':'visible'})}
+function idle(){clearTimeout(timer);timer=setTimeout(idle,1000);if(!D||Date.now()<hold)return;var l=P.filter(function(p){return p.el&&p.ok});
+ if(cur){clearF();cur=null;overview();hold=Date.now()+(l.length?7000:9000);return}
+ if(l.length){idle.i=((idle.i==null?-1:idle.i)+1)%l.length;show(l[idle.i].id,9000)}else{overview('tour');hold=Date.now()+9000}}
+function gate(t){$('gate').style.display='flex';$('err').textContent=t||'';$('code').focus()}
+function draw(d){D=d;R=d.map.rayons||[];P=d.products;$('top').innerHTML=esc(d.shop)+'<small>Trouvez votre article dans le magasin</small>';clearF();cur=null;
+ if(!R.length){cam.innerHTML='';$('msg').textContent='Le plan du magasin est vide : ajoutez vos rayons dans Gestion › Plan du magasin.';return}
+ $('msg').textContent='Demandez au vendeur : l’emplacement exact s’affiche ici';build();overview('cut');hold=Date.now()+5000}
+var fails=0;function poll(){if(!key)return gate();var x=new XMLHttpRequest();x.open('GET','/api/tv?k='+key+'&h='+hash);x.timeout=12000;
+ x.onload=function(){if(x.status===403||x.status===429){key='';try{localStorage.removeItem('ffm-tv')}catch(e){}return gate(x.status===429?'Trop d’essais. Réessayez dans une heure.':'Code incorrect ou changé. Vérifiez dans Gestion › Plan du magasin.')}
+  if(x.status!==200)return next(8000);fails=0;var d;try{d=JSON.parse(x.responseText)}catch(e){return next(8000)}
+  $('gate').style.display='none';try{localStorage.setItem('ffm-tv',key)}catch(e){}
+  if(ver&&d.v!==ver)return location.reload();ver=d.v;if(d.products){hash=d.h;draw(d)}
+  if(d.focus&&d.focus.n!==lastN){lastN=d.focus.n;if(d.focus.age<40000)show(d.focus.id,30000)}next(2000)};
+ x.onerror=x.ontimeout=function(){next(Math.min(30000,3000*++fails))};x.send()}
+function next(ms){setTimeout(poll,ms)}
+$('gate').querySelector('form').onsubmit=function(e){e.preventDefault();var v=$('code').value.replace(/\D/g,'');if(v.length!==6){$('err').textContent='Le code a 6 chiffres.';return}key=v;hash='';$('err').textContent='Connexion…';poll()};
+$('fs').onclick=function(){var e=document.documentElement,f=e.requestFullscreen||e.webkitRequestFullscreen;if(f)try{var q=f.call(e);if(q&&q.catch)q.catch(function(){})}catch(x){}wake()};
+var wl=null;function wake(){try{if(navigator.wakeLock&&!document.hidden)navigator.wakeLock.request('screen').then(function(w){wl=w},function(){})}catch(e){}}
+document.addEventListener('visibilitychange',wake);wake();var qt=0;function awake(){document.body.classList.remove('quiet');clearTimeout(qt);qt=setTimeout(function(){document.body.classList.add('quiet')},8000)}['mousemove','touchstart','keydown'].forEach(function(n){addEventListener(n,awake)});awake();
+addEventListener('resize',function(){if(!D||!R.length)return;if(cur)show(cur.id,Math.max(3000,hold-Date.now()));else overview('cut')});
+window._tv={show:show,state:function(){return{cur:cur&&cur.id,R:R.length,placed:P.filter(function(p){return p.el}).length}}};
+poll();idle()})();
+</script></body></html>

@@ -452,6 +452,7 @@
   window.deleteVideo = file => api('DELETE', '/api/admin/video/' + encodeURIComponent(file)).catch(() => {});
   window.seoAI = pid => api('POST', '/api/admin/ai/seo', { productId: pid });
   window.anglesAI = body => api('POST', '/api/admin/ai/angles', body);
+  window.tvApi = body => body ? api('POST', '/api/admin/tv', body) : api('GET', '/api/admin/tv');
   window.identifyAI = body => api('POST', '/api/admin/ai/identify', body);
   window.weeklyReport = () => api('GET', '/api/admin/weekly');
   window.reviewAsks = () => api('GET', '/api/admin/review-asks');

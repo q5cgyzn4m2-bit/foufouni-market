@@ -3072,6 +3072,24 @@ function sendPage(req, res) {
   res.status(kind === 'notfound' ? 404 : 200).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-FFM-App': '1' }).send(html);
 }
 app.get(['/', '/index.html'], sendPage);
+/* ===================== Télé du magasin : plan 3D, ouverte avec un code à 6 chiffres ===================== */
+let tvFocus = null, tvSeen = 0;
+const tvCode = renew => { let c = getDoc('tv-config', 'main'); if (!c || !c.code || renew) { c = { code: String(crypto.randomInt(100000, 1000000)), at: Date.now() }; putDoc('tv-config', 'main', c); } return c.code; };
+app.get(['/tv', '/tv/:code'], (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'public', 'tv.html')));
+app.get('/api/tv', h((req, res) => {
+  const k = String(req.query.k || ''), c = getDoc('tv-config', 'main');
+  if (!c || !/^\d{6}$/.test(k) || !safeEq(c.code, k)) { if (limited('tv:' + req.ip, 20, 3600e3)) throw httpErr(429, 'Trop d’essais.'); throw httpErr(403, 'Code incorrect.'); }
+  tvSeen = Date.now(); const s = settings();
+  const d = { shop: s.shopName || '', map: { rayons: (s.storeMap && s.storeMap.rayons) || [] }, products: allDocs('products').filter(p => p.active !== false && !isPartnerS(p) && !isDsS(p)).map(p => ({ id: p.id, name: p.name, price: Number(p.price) || 0, cmp: Number(p.comparePrice) || 0, ok: Number(p.stock) > 0, emoji: p.emoji || '', loc: p.loc || null, img: String(adminProduct(p).image || '').replace('&w=800', '&w=400') })) };
+  const hs = crypto.createHash('sha256').update(JSON.stringify(d)).digest('hex').slice(0, 12), focus = tvFocus && { id: tvFocus.id, n: tvFocus.n, age: Date.now() - tvFocus.n };
+  res.set('Cache-Control', 'no-store').json({ v: appVer(), h: hs, focus, ...(req.query.h === hs ? {} : d) });
+}));
+app.get('/api/admin/tv', requireStaff, h((req, res) => res.json({ code: tvCode(), on: Date.now() - tvSeen < 15000 })));
+app.post('/api/admin/tv', requireStaff, h((req, res) => {
+  if (req.body?.renew) { if (req.user.role !== 'Gérant') throw httpErr(403, 'Réservé au gérant.'); return res.json({ code: tvCode(true), on: false }); }
+  const id = String(req.body?.id || ''); if (!validId(id) || !getDoc('products', id)) throw httpErr(404, 'Article introuvable.');
+  tvFocus = { id, n: Date.now() }; res.json({ on: Date.now() - tvSeen < 15000 });
+}));
 app.get(['/produit/:slug', '/offre/:slug', '/categorie/:slug', '/guide', '/a-propos', '/confidentialite', '/conseils', '/conseils/:slug'], sendPage);
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /go/\nDisallow: /*?espace=\nDisallow: /*?livreur=\nDisallow: /*?payer=\nDisallow: /*?livre=\nDisallow: /*?pay=\n\nSitemap: ${BASE_URL}/sitemap.xml\n`);

@@ -932,6 +932,10 @@ button.gp{cursor:pointer}
 .crm-b{display:flex; flex-wrap:wrap; gap:6px; margin-top:auto} .crm-b .btn svg{width:16px; height:16px}
 .kpis.crm-k{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))} .crm-k .kpi{padding:12px 14px} .crm-k .kpi b{font-size:19px; white-space:nowrap}
 .crm-b .btn{padding-left:11px; padding-right:11px; gap:6px}
+.pg-w{overflow-x:auto; padding-bottom:6px} .pg{display:grid; gap:6px; min-width:max-content; align-items:center} .pg-n{font-size:12px; color:var(--muted); text-align:center}
+.pg-c{position:relative; height:58px; border:1px dashed var(--line); border-radius:10px; background:var(--surface-2); color:var(--muted); font-size:20px; padding:0; overflow:hidden; cursor:pointer} .pg-c.has{border:2px solid var(--indigo); background:#fff} .pg-c img{width:100%; height:100%; object-fit:contain; display:block} .pg-c b{position:absolute; right:3px; bottom:2px; font-size:11px; background:#15110C; color:#fff; border-radius:8px; padding:0 5px}
+.pc-i{display:flex!important; justify-content:flex-start; gap:10px; width:100%; text-align:left; white-space:normal} .pc-i img{width:42px; height:42px; object-fit:contain; background:#fff; border-radius:8px; flex:none}
+.tv-code{display:inline-block; font:800 34px/1 var(--f-b); letter-spacing:8px; padding:14px 12px 14px 20px; border:1px solid var(--indigo); border-radius:14px; color:var(--indigo)}
 .crm-ev{display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere}
 .wish-inl{flex:none; width:46px; height:46px; border-radius:14px; display:grid; place-items:center; border:1px solid rgba(227,194,126,.55); background:rgba(227,194,126,.08); color:#E3C27E; cursor:pointer; transition:transform .15s}
 .wish-inl svg{width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round}
@@ -2594,7 +2598,7 @@ const locOf = p => (p && p.loc && (p.loc.r || p.loc.e)) ? p.loc : null;
 const rayonOf = id => planCfg().rayons.find(r=>r.id===id);
 const LEVELS = {h:'en haut', m:'au milieu', b:'en bas'};
 const locText = (p, short) => { const l = locOf(p); if(!l) return ''; const r = rayonOf(l.r); const rn = r ? r.name : l.r;
-  return short ? `${rn||''}${l.e?' · ét. '+l.e:''}` : `Rayon ${rn||'?'}${l.e?` · étagère ${l.e}`:''}${l.n&&LEVELS[l.n]?` · ${LEVELS[l.n]}`:''}`; };
+  return short ? `${rn||''}${l.e?' · ét. '+l.e:''}${l.p?' · case '+l.p:''}` : `Rayon ${rn||'?'}${l.e?` · étagère ${l.e}`:''}${l.p?` · case ${l.p}`:''}${l.n&&LEVELS[l.n]?` · ${LEVELS[l.n]}`:''}`; };
 function planSVG(hl){ const rs = planCfg().rayons; if(!rs.length) return '';
   const cols = Math.min(rs.length, 6), W = 150, G = 26, maxSh = Math.max(...rs.map(r=>Math.max(1, Number(r.shelves)||1))), CH = 34, H = 40 + maxSh*CH + 16;
   const rows = Math.ceil(rs.length/cols), vw = cols*W + (cols-1)*G + 20, vh = rows*(H+G) + 50;
@@ -2606,28 +2610,52 @@ function planSVG(hl){ const rs = planCfg().rayons; if(!rs.length) return '';
       out += `<rect x="${x+10}" y="${sy}" width="${W-20}" height="${CH-8}" rx="6" fill="${hit?'#E9C987':'rgba(127,127,127,.14)'}" ${hit?'class="plan-hit"':''}/><text x="${x+W/2}" y="${sy+18}" text-anchor="middle" font-size="12" font-weight="${hit?800:500}" fill="${hit?'#100E0B':'currentColor'}" opacity="${hit?1:.7}">Étagère ${k}${hit&&hl.n&&LEVELS[hl.n]?' · '+LEVELS[hl.n]:''}</text>`; }
     out += `</g>`; });
   out += `<text x="${vw/2}" y="${vh-14}" text-anchor="middle" font-size="13" fill="currentColor" opacity=".6">▼ Entrée / caisse</text></svg>`; return out; }
+/* Placement précis : chaque rayon est une grille étagères × cases ; toucher une case pour y ranger un article */
+const WALLS = {fond:'Mur du fond', gauche:'Mur de gauche', droite:'Mur de droite', centre:'Au centre'};
+const rayCols = r => Math.min(20, Math.max(1, Number(r.cols)||6));
+function planGrid(r){ const c = rayCols(r), n = Math.max(1, Number(r.shelves)||1), ps = S.products.filter(p=>locOf(p) && p.loc.r===r.id);
+  const miss = ps.filter(p=>!(Number(p.loc.p)>=1 && Number(p.loc.p)<=c && Number(p.loc.e)>=1 && Number(p.loc.e)<=n));
+  return `<h4 style="margin:16px 0 8px">${esc(r.name)} <span class="muted small">· ${WALLS[r.wall]||WALLS.fond}</span></h4><div class="pg-w"><div class="pg" style="grid-template-columns:22px repeat(${c},minmax(58px,1fr))"><span></span>${Array.from({length:c},(_,i)=>`<span class="pg-n">${i+1}</span>`).join('')}
+    ${Array.from({length:n},(_,k)=>`<span class="pg-n">${k+1}</span>${Array.from({length:c},(_,i)=>{ const q = ps.filter(p=>Number(p.loc.e)===k+1 && Number(p.loc.p)===i+1); return `<button class="pg-c ${q.length?'has':''}" data-a="planCell" data-id="${esc(r.id)}" data-v="${k+1}|${i+1}" aria-label="Étagère ${k+1}, case ${i+1}${q.length?' : '+esc(q.map(p=>p.name).join(', ')):' : vide'}">${q.length?(q[0].image?`<img src="${esc(q[0].image)}" alt="" loading="lazy">`:esc(q[0].emoji||'📦'))+(q.length>1?`<b>+${q.length-1}</b>`:''):'+'}</button>`; }).join('')}`).join('')}</div></div>
+    ${miss.length?`<p class="small muted" style="margin:6px 0 0">⚠️ Case à préciser : ${miss.map(p=>esc(p.name)).join(', ')}</p>`:''}`; }
+function planCell(rid, e, c){ const r = rayonOf(rid); if(!r) return; const here = p => locOf(p) && p.loc.r===rid && Number(p.loc.e)===e && Number(p.loc.p)===c, ps = S.products.filter(p=>!isPartner(p) && !isDs(p) && p.active!==false);
+  $('#overlay').innerHTML = `<div class="scrim" data-a="closeAll"><div class="modal" role="dialog" aria-modal="true" aria-label="Ranger un article"><div class="m-h"><h2>${esc(r.name)} · étagère ${e} · case ${c}</h2><button class="x" data-a="closeAll" aria-label="Fermer">×</button></div><div class="m-b">
+    ${ps.filter(here).map(p=>`<div class="row" style="align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap"><b style="flex:1 1 160px">${esc(p.name)}</b><button class="btn ghost sm" data-a="tvShow" data-id="${p.id}">📺 Montrer</button><button class="btn ghost sm" data-a="planUnset" data-id="${p.id}">Retirer</button></div>`).join('')}
+    <label class="sr" for="pc-q">Chercher un article</label><input class="input" id="pc-q" placeholder="Chercher l’article à ranger ici…" style="margin-bottom:10px"><div id="pc-l" class="kiosk-list"></div></div></div></div>`;
+  const list = () => { const q = $('#pc-q').value.trim().toLowerCase(); $('#pc-l').innerHTML = ps.filter(p=>!here(p) && (!q || p.name.toLowerCase().includes(q))).sort((a,b)=>(locOf(a)?1:0)-(locOf(b)?1:0)).slice(0,60).map(p=>`<button class="btn ghost pc-i" data-a="planSet" data-id="${p.id}" data-v="${esc(rid)}|${e}|${c}">${p.image?`<img src="${esc(p.image)}" alt="" loading="lazy">`:`<span>${esc(p.emoji||'📦')}</span>`}<span style="flex:1;min-width:0">${esc(p.name)}<small class="muted" style="display:block">${locOf(p)?'📍 '+esc(locText(p,true)):'Pas encore rangé'}</small></span></button>`).join('') || '<p class="muted">Aucun article.</p>'; };
+  $('#pc-q').oninput = list; list(); }
+async function planPut(id, loc){ const p = S.products.find(x=>x.id===id); if(!p) return; try{ await patch('products', id, {loc}); p.loc = loc; closeAll(); toast(loc?'📍 '+locText(p):'Article retiré de la case'); schedule(); }catch(e){ dbErr(e); } }
+async function tvLoad(){ if(!window.tvApi || S.tvBusy) return; S.tvBusy = true; try{ S.tv = await window.tvApi(); }catch(e){ S.tv = {err:e.message}; } S.tvBusy = false; S.tvAt = Date.now(); if(S.view==='admin' && S.tab==='plan') schedule(); }
+async function tvShow(id, quiet){ if(!window.tvApi) return; try{ const r = await window.tvApi({id}); if(!quiet || r.on) toast(r.on?'📺 Affiché sur la télé':'Aucune télé connectée : ouvrez d’abord l’adresse sur la télé (Gestion › Plan du magasin)'); }catch(e){ if(!quiet) toast(e.message); } }
+function tvPanel(){ if(!isServer()) return ''; if(!S.tv || Date.now()-(S.tvAt||0)>20000) setTimeout(tvLoad, 0); const t = S.tv||{};
+  return `<div class="panel"><h3>📺 Vue 3D sur la télé ${t.code?`<span class="pill ${t.on?'ok':''}">${t.on?'Télé connectée':'Pas connectée'}</span>`:''}</h3>${t.code?`<p style="margin:0 0 10px">Sur le navigateur de la télé, ouvrez <b>${esc(location.host)}/tv</b> puis tapez ce code :</p><div class="tv-code">${esc(t.code)}</div><p class="small muted" style="margin:10px 0">La télé garde le code. Elle fait le tour des articles rangés, et quand vous touchez « 📺 Montrer sur la télé », elle va droit à sa case.</p>
+    <div class="fin-actions" style="margin:0"><button class="btn primary sm" data-a="tvOpen">Ouvrir la vue 3D ici</button>${isGerant()?'<button class="btn ghost sm" data-a="tvRenew">Changer le code</button>':''}</div>`:`<p class="muted small">${esc(t.err||'Chargement du code…')}</p>`}</div>`; }
 function panePlan(){ const m = planCfg(), placed = S.products.filter(p=>locOf(p)).length, all = S.products.filter(p=>!isPartner(p)&&!isDs(p)).length;
   return `<div class="toolbar"><h2 style="font-size:24px;flex:1">🗺️ Plan du magasin</h2><button class="btn primary" data-a="planKiosk">🔎 Ouvrir la borne « Où est-il ? »</button></div>
-  <div class="panel"><p class="muted small" style="margin-top:0">Décrivez vos rayons (gondoles, murs, vitrines) et le nombre d’étagères de chacun. Ensuite, dans chaque fiche produit, choisissez son rayon et son étagère. Quand on scanne un article (caisse, réception, borne), l’écran montre où il se range.</p>
+  <div class="panel"><p class="muted small" style="margin-top:0">Décrivez vos rayons (gondoles, murs, vitrines) et le nombre d’étagères de chacun. Ensuite, dans chaque fiche produit, ou en touchant une case ci-dessous, rangez-le à sa place exacte. Étagère 1 = en haut, case 1 = à gauche. Quand on scanne un article (caisse, réception, borne), l’écran montre où il se range.</p>
     <div id="plan-ed">${(m.rayons.length?m.rayons:[{id:'A',name:'A',shelves:5}]).map((r,i)=>planRow(r,i)).join('')}</div>
     <div class="fin-actions" style="margin:10px 0 0"><button class="btn ghost sm" data-a="planAdd">+ Ajouter un rayon</button><button class="btn primary sm" data-a="planSave">Enregistrer le plan</button></div></div>
-  ${m.rayons.length?`<div class="panel"><h3>Aperçu</h3>${planSVG(null)}<p class="small muted" style="margin:8px 0 0">${placed} article${placed>1?'s':''} sur ${all} ont un emplacement.${placed<all?' Complétez les autres dans leur fiche (rubrique « Emplacement dans le magasin »).':''}</p></div>
+  ${tvPanel()}
+  ${m.rayons.length?`<div class="panel"><h3>Ranger les articles</h3><p class="small muted" style="margin:-4px 0 0">Touchez une case pour y mettre un article.</p>${m.rayons.map(planGrid).join('')}<p class="small muted" style="margin:8px 0 0">${placed} article${placed>1?'s':''} sur ${all} ont un emplacement.${placed<all?' Complétez les autres dans leur fiche (rubrique « Emplacement dans le magasin »).':''}</p></div>
   <div class="panel"><h3>Articles par rayon</h3>${m.rayons.map(r=>{ const ps = S.products.filter(p=>locOf(p)&&p.loc.r===r.id).sort((a,b)=>(Number(a.loc.e)||0)-(Number(b.loc.e)||0)); return `<p class="small" style="margin:0 0 8px"><b>${esc(r.name)}</b> : ${ps.length?ps.map(p=>`${esc(p.name)}${p.loc.e?` <span class="muted">(ét. ${esc(p.loc.e)})</span>`:''}`).join(', '):'<span class="muted">aucun article</span>'}</p>`; }).join('')}</div>`:''}`; }
 const planRow = (r,i) => `<div class="row plan-row" data-i="${i}" style="align-items:flex-end;gap:8px"><div class="field"><label>Nom du rayon</label><input class="input" data-pl="name" maxlength="30" value="${esc(r.name||'')}" placeholder="ex. A, Boissons, Plomberie"></div>
-  <div class="field" style="max-width:150px"><label>Étagères</label><input class="input" data-pl="shelves" inputmode="numeric" value="${esc(r.shelves||5)}"></div><input type="hidden" data-pl="id" value="${esc(r.id||'')}">
+  <div class="field" style="max-width:150px"><label>Étagères</label><input class="input" data-pl="shelves" inputmode="numeric" value="${esc(r.shelves||5)}"></div>
+  <div class="field" style="max-width:150px"><label>Cases par étagère</label><input class="input" data-pl="cols" inputmode="numeric" value="${esc(r.cols||6)}"></div>
+  <div class="field" style="max-width:190px"><label>Où est-il ?</label><select class="input" data-pl="wall">${Object.entries(WALLS).map(([k,t])=>`<option value="${k}" ${(r.wall||'fond')===k?'selected':''}>${t}</option>`).join('')}</select></div><input type="hidden" data-pl="id" value="${esc(r.id||'')}">
   <button class="btn ghost sm" data-a="planDel" data-v="${i}" aria-label="Retirer ce rayon" style="flex:0;margin-bottom:14px">×</button></div>`;
 function planRead(){ return [...document.querySelectorAll('.plan-row')].map((row,i)=>{ const g = k => row.querySelector(`[data-pl="${k}"]`).value.trim(); const name = g('name');
-  return name ? {id:g('id')||('r'+rnd(5)), name:name.slice(0,30), shelves:Math.min(20, Math.max(1, parseInt(g('shelves'))||1))} : null; }).filter(Boolean); }
+  return name ? {id:g('id')||('r'+rnd(5)), name:name.slice(0,30), shelves:Math.min(20, Math.max(1, parseInt(g('shelves'))||1)), cols:Math.min(20, Math.max(1, parseInt(g('cols'))||6)), wall:WALLS[g('wall')]?g('wall'):'fond'} : null; }).filter(Boolean); }
 function locFields(p){ const rs = planCfg().rayons, l = p.loc||{};
   return `<div class="panel" style="padding:14px;margin-bottom:14px"><h3 style="font-size:19px;margin-bottom:6px">📍 Emplacement dans le magasin</h3>
     ${rs.length?'':'<p class="muted small" style="margin:0 0 8px">Décrivez d’abord vos rayons dans Gestion › Plan du magasin (sinon, tapez simplement le nom du rayon).</p>'}
     <div class="row"><div class="field"><label for="pf-locr">Rayon</label>${rs.length?`<select class="input" id="pf-locr"><option value="">—</option>${rs.map(r=>`<option value="${esc(r.id)}" ${l.r===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select>`:`<input class="input" id="pf-locr" maxlength="30" value="${esc(l.r||'')}">`}</div>
-      <div class="field"><label for="pf-loce">Étagère</label><input class="input" id="pf-loce" inputmode="numeric" maxlength="4" value="${esc(l.e||'')}" placeholder="ex. 3"></div>
+      <div class="field"><label for="pf-loce">Étagère</label><input class="input" id="pf-loce" inputmode="numeric" maxlength="4" value="${esc(l.e||'')}" placeholder="1 = en haut"></div>
+      <div class="field"><label for="pf-locp">Case</label><input class="input" id="pf-locp" inputmode="numeric" maxlength="2" value="${esc(l.p||'')}" placeholder="1 = à gauche"></div>
       <div class="field"><label for="pf-locn">Niveau</label><select class="input" id="pf-locn"><option value="">—</option>${Object.entries(LEVELS).map(([k,t])=>`<option value="${k}" ${l.n===k?'selected':''}>${t}</option>`).join('')}</select></div></div></div>`; }
 function whereCard(p, v){ const l = locOf(p);
   return `<div class="where-card"><div class="where-top">${p.image?`<img src="${esc(p.image)}" alt="">`:`<span style="font-size:44px">${esc(p.emoji||'📦')}</span>`}<div style="flex:1"><b class="where-n">${esc(p.name)}${v?' — '+esc(v.key):''}</b><div class="where-p">${fmt(v?vPrice(p,v.key):p.price)}</div>
     <div class="small muted">${p.stock>0?`${p.stock} en stock`:'<span style="color:var(--danger)">Rupture</span>'}</div></div></div>
-    ${l?`<div class="where-loc">📍 ${esc(locText(p))}</div>${planSVG(l)}`:`<div class="where-loc muted">📍 Emplacement non renseigné : ouvrez la fiche du produit pour l’indiquer.</div>`}</div>`; }
+    ${l?`<div class="where-loc">📍 ${esc(locText(p))}</div>${isServer()&&S.isAdmin?`<button class="btn primary sm" data-a="tvShow" data-id="${p.id}" style="margin-bottom:10px">📺 Montrer sur la télé</button>`:''}${planSVG(l)}`:`<div class="where-loc muted">📍 Emplacement non renseigné : ouvrez la fiche du produit pour l’indiquer.</div>`}</div>`; }
 function planKiosk(){
   $('#overlay').innerHTML = `<div class="kiosk" role="dialog" aria-modal="true" aria-label="Borne Où est-il"><button class="x vfeed-x" data-a="closeAll" aria-label="Fermer">×</button>
     <div class="kiosk-in"><h2 style="margin:0 0 4px">🔎 Où est-il ?</h2><p class="muted" style="margin:0 0 14px">Scannez un article avec la douchette, ou tapez son nom.</p>
@@ -2635,7 +2663,7 @@ function planKiosk(){
     <div id="kres" style="margin-top:16px"></div></div></div>`;
   const q = $('#kq'); q.focus();
   const show = raw => { const v = String(raw||'').trim(); if(!v) return; const hit = findByCode(v);
-    if(hit){ beep(true); $('#kres').innerHTML = whereCard(hit.p, hit.v); return; }
+    if(hit){ beep(true); $('#kres').innerHTML = whereCard(hit.p, hit.v); tvShow(hit.p.id, true); return; }
     const t = v.toLowerCase(), ps = S.products.filter(p=>!isPartner(p) && (p.name+' '+(p.sku||'')+' '+(p.category||'')).toLowerCase().includes(t)).slice(0,6);
     if(ps.length===1){ $('#kres').innerHTML = whereCard(ps[0]); return; }
     $('#kres').innerHTML = ps.length ? `<div class="kiosk-list">${ps.map(p=>`<button class="btn ghost" data-a="kioskPick" data-id="${p.id}" style="justify-content:space-between;width:100%"><span>${esc(p.name)}</span><span class="muted small">${esc(locText(p,true)||'—')}</span></button>`).join('')}</div>` : `<p class="muted">Aucun article trouvé pour « ${esc(v)} ».</p>`; beep(!!ps.length); };
@@ -6988,7 +7016,7 @@ function productForm(p){
   $('#pf-save').onclick = async ()=>{
     const v = id=>$(id).value.trim();
     if($('#pf-pplat') && $('#pf-pplat').value && !/^https:\/\/\S+$/.test(v('#pf-purl'))){ $('#pf-err').textContent = 'Collez votre lien partenaire complet (il commence par https://).'; $('#pf-purl').focus(); return; }
-    const data = {name:v('#pf-name'), category:v('#pf-cat')||'Divers', sku:v('#pf-sku'), loc:($('#pf-locr')&&($('#pf-locr').value||v('#pf-loce'))) ? {r:$('#pf-locr').value.trim().slice(0,30), e:v('#pf-loce').slice(0,4), n:$('#pf-locn').value} : null, barcode:(v('#pf-bc').replace(/\s/g,'')||pCode({id:pid})), price:Number(v('#pf-price').replace(/\s/g,'')), comparePrice:Number(v('#pf-cmp').replace(/\s/g,''))||0,
+    const data = {name:v('#pf-name'), category:v('#pf-cat')||'Divers', sku:v('#pf-sku'), loc:($('#pf-locr')&&($('#pf-locr').value||v('#pf-loce'))) ? {r:$('#pf-locr').value.trim().slice(0,30), e:v('#pf-loce').slice(0,4), p:v('#pf-locp').slice(0,2), n:$('#pf-locn').value} : null, barcode:(v('#pf-bc').replace(/\s/g,'')||pCode({id:pid})), price:Number(v('#pf-price').replace(/\s/g,'')), comparePrice:Number(v('#pf-cmp').replace(/\s/g,''))||0,
       stock:Math.max(0,parseInt(v('#pf-stock'))||0), ...(()=>{ readVars(); const opts = readOpts(); const keys = new Set(); return vars.length && opts.length ? {options:opts, variants:vars.filter(x=>!keys.has(x.key) && keys.add(x.key)).map(x=>({key:x.key, vals:x.vals, stock:Math.max(0,Number(x.stock)||0), price:Number(x.price)>0?Number(x.price):'', sku:x.sku||'', barcode:x.barcode||makeEan(pid+'|'+x.key)}))} : {options:[], variants:[]}; })(), lowStock:Math.max(0,parseInt(v('#pf-low'))||0), emoji:v('#pf-emoji')||'📦', description:v('#pf-desc'),
       ...dsFormRead(p), condition:$('#pf-cond').value, conditionNote:$('#pf-cond').value==='neuf'?'':v('#pf-cnote'),
       ...(()=>{ const plat = $('#pf-pplat') ? $('#pf-pplat').value : '', u = $('#pf-purl') ? v('#pf-purl') : ''; if(!plat) return {partner:null};
@@ -7810,6 +7838,12 @@ document.addEventListener('click', async e=>{
     case 'planDel': { const row = document.querySelector(`.plan-row[data-i="${el.dataset.v}"]`); if(row) row.remove(); break; }
     case 'planSave': { const rayons = planRead(); const s2 = structuredClone(S.settings); s2.storeMap = {rayons, updatedAt:Date.now()};
       try{ await put('settings','main',s2); S.settings = s2; toast('🗺️ Plan enregistré'); schedule(); }catch(e){ dbErr(e); } break; }
+    case 'planCell': { const [e1,c1] = el.dataset.v.split('|').map(Number); planCell(id, e1, c1); break; }
+    case 'planSet': { const [r1,e1,c1] = el.dataset.v.split('|'); await planPut(id, {r:r1, e:e1, p:c1, n:''}); break; }
+    case 'planUnset': await planPut(id, null); break;
+    case 'tvShow': await tvShow(id); break;
+    case 'tvOpen': window.open('/tv/'+S.tv.code, '_blank', 'noopener'); break;
+    case 'tvRenew': try{ S.tv = await window.tvApi({renew:true}); toast('Nouveau code : retapez-le sur la télé'); schedule(); }catch(e){ toast(e.message); } break;
     case 'planKiosk': planKiosk(); break;
     case 'kioskPick': { const p = S.products.find(x=>x.id===id); if(p) $('#kres').innerHTML = whereCard(p); break; }
     case 'kioskCam': if(typeof openScanner==='function') openScanner(c=>{ setTimeout(()=>{ planKiosk(); $('#kq').value = c; window._kioskShow && _kioskShow(c); }, 50); return false; }); break;
