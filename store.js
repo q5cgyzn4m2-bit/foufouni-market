@@ -45,14 +45,17 @@ function createStore({ pool, connectionString } = {}) {
 
   /* Fichiers lourds (vidéos) : rangés à part, non chargés au démarrage, gardés en cache pour les plus regardés */
   const fcache = new Map(); let fbytes = 0; const FMAX = 120 * 1024 * 1024;
-  const fkeep = (id, f) => { if (f.data.length > 40 * 1024 * 1024) return; fcache.delete(id); fcache.set(id, f); fbytes += f.data.length;
+  const fwait = new Map();
+  const fkeep = (id, f) => { if (f.data.length > 40 * 1024 * 1024) return; const old = fcache.get(id); if (old) fbytes -= old.data.length; fcache.delete(id); fcache.set(id, f); fbytes += f.data.length;
     while (fbytes > FMAX && fcache.size) { const [k, v] = fcache.entries().next().value; fcache.delete(k); fbytes -= v.data.length; } };
   return {
     init,
     files: {
       async save(id, mime, buf) { await q('INSERT INTO ffm_files (id, mime, size, data, created) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO UPDATE SET mime = EXCLUDED.mime, size = EXCLUDED.size, data = EXCLUDED.data', [id, mime, buf.length, buf, Date.now()]); fkeep(id, { mime, data: buf }); },
       async get(id) { if (fcache.has(id)) { const f = fcache.get(id); fcache.delete(id); fcache.set(id, f); return f; }
-        const r = (await q('SELECT mime, data FROM ffm_files WHERE id = $1', [id])).rows[0]; if (!r) return null; const f = { mime: r.mime, data: r.data }; fkeep(id, f); return f; },
+        /* le lecteur demande la vidéo en plusieurs morceaux à la fois : une seule lecture dans la base pour tous */
+        if (!fwait.has(id)) fwait.set(id, (async () => { const r = (await q('SELECT mime, data FROM ffm_files WHERE id = $1', [id])).rows[0]; if (!r) return null; const f = { mime: r.mime, data: r.data }; fkeep(id, f); return f; })().finally(() => fwait.delete(id)));
+        return fwait.get(id); },
       /* Lecture sans mise en cache (copie vers Supabase Storage) */
       async read(id) { const r = (await q('SELECT mime, data FROM ffm_files WHERE id = $1', [id])).rows[0]; return r ? { mime: r.mime, data: r.data } : null; },
       async del(id) { const f = fcache.get(id); if (f) { fbytes -= f.data.length; fcache.delete(id); } await q('DELETE FROM ffm_files WHERE id = $1', [id]); },

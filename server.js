@@ -878,7 +878,7 @@ app.get('/media/:file', h(async (req, res) => {
   if (cdn.has('m/' + id)) return res.set('Cache-Control', 'public, max-age=86400').redirect(302, cdn.publicUrl('m/' + id));
   const f = await store.files.get(id); if (!f) return res.status(404).end();
   const size = f.data.length, range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
-  res.set({ 'Content-Type': f.mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=604800, immutable' });
+  res.set({ 'Content-Type': f.mime === 'video/quicktime' ? 'video/mp4' : f.mime /* les vidéos d'iPhone (.mov) sont refusées par certains Android sous leur vrai type */, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=604800, immutable' });
   if (range) {
     let start = range[1] === '' ? Math.max(0, size - Number(range[2] || 0)) : Number(range[1]), end = range[1] !== '' && range[2] !== '' ? Number(range[2]) : size - 1;
     end = Math.min(end, size - 1, start + 4 * 1024 * 1024 - 1);

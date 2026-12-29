@@ -82,8 +82,12 @@
       if (!load._waiting) { load._waiting = true; a.addEventListener('blur', () => { load._waiting = false; setTimeout(schedule, 700); }, { once: true }); }
       return;
     }
+    /* une vidéo ou un message audio est en cours : on redessine seulement quand la lecture s'arrête */
+    if (S.ready && window.ffmPlaying && ffmPlaying()) { lateDraw = true; return; }
     schedule();
   }
+  let lateDraw = false;
+  for (const ev of ['pause', 'ended']) document.addEventListener(ev, () => { if (lateDraw) setTimeout(() => { if (lateDraw && !ffmPlaying() && !(document.activeElement && document.activeElement.matches('input,textarea,select'))) { lateDraw = false; schedule(); } }, 900); }, true);
   const reload = () => { clearTimeout(loadT); loadT = setTimeout(load, 250); };
   window.ffmReload = async () => { clearTimeout(loadT); await load(); return !!load._ok; };
   window.sendReportNow = () => api('POST', '/api/admin/report/send', {});
@@ -105,7 +109,7 @@
   const myVer = (document.querySelector('meta[name="ffm-ver"]') || {}).content || '';
   const UPD_VIEWS = ['shop', 'product', 'landing', 'wish'];
   let updT = 0;
-  const updSafe = () => UPD_VIEWS.includes(S.view) && !(S.pos || []).length && !document.querySelector('.ai-panel') && !(document.getElementById('overlay') || { innerHTML: '' }).innerHTML.trim() && !(document.activeElement && document.activeElement.matches('input,textarea,select')) && ![...document.querySelectorAll('#main input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=number]):not([type=range]),#main textarea')].some(i => i.value !== i.defaultValue);
+  const updSafe = () => UPD_VIEWS.includes(S.view) && !(window.ffmPlaying && ffmPlaying()) && !(S.pos || []).length && !document.querySelector('.ai-panel') && !(document.getElementById('overlay') || { innerHTML: '' }).innerHTML.trim() && !(document.activeElement && document.activeElement.matches('input,textarea,select')) && ![...document.querySelectorAll('#main input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=number]):not([type=range]),#main textarea')].some(i => i.value !== i.defaultValue);
   const updBar = () => { if (document.getElementById('ffm-upd')) return; const b = document.createElement('button'); b.id = 'ffm-upd'; b.type = 'button'; b.textContent = '🔄 Nouvelle version · Actualiser';
     b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top,0px));z-index:9999;max-width:calc(100vw - 24px);white-space:nowrap;padding:11px 18px;border:0;border-radius:999px;background:#E3C27E;color:#15110C;font:600 14px/1.3 inherit;font-family:inherit;box-shadow:0 8px 26px rgba(0,0,0,.45);cursor:pointer';
     b.onclick = () => location.reload(); document.body.appendChild(b); };

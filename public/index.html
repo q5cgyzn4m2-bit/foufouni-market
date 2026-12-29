@@ -1520,7 +1520,7 @@ function saveCart(){ try{ localStorage.setItem('ffm-cart', JSON.stringify(S.cart
 /* ============ rendu ============ */
 let raf = 0;
 function schedule(){ cancelAnimationFrame(raf); raf = requestAnimationFrame(render); }
-function render(){ try{ renderCore(); S._renderFails = 0; }catch(e){ renderFail(e); } try{ applyLang(); }catch(e){} try{ motionAfter(); }catch(e){} }
+function render(){ try{ renderCore(); S._renderFails = 0; }catch(e){ renderFail(e); } try{ applyLang(); }catch(e){} try{ motionAfter(); }catch(e){} try{ const h = S._held; S._held = null; mediaBack(document.getElementById('main'), h); }catch(e){} }
 /* Si une page plante, on affiche un message et un retour à la boutique au lieu d'un écran vide, et on prévient le serveur */
 function renderFail(e){ ffmReport('render:'+S.view+'/'+(S.tab||S.posTab||''), e); S._renderFails = (S._renderFails||0)+1;
   const m = document.getElementById('main'); if(!m) return;
@@ -1532,6 +1532,16 @@ function ffmReport(where, e){ try{ if(++ffmRep > 15) return; const msg = String(
   if(navigator.sendBeacon) navigator.sendBeacon('/api/client-error', new Blob([body],{type:'application/json'})); else fetch('/api/client-error',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true}); }catch(x){} }
 addEventListener('error', ev=>{ if(ev.filename && !/foufouni|localhost|\/(adapter\.js|index|$)/.test(ev.filename) && ev.filename.indexOf(location.host)<0) return; ffmReport('error', ev.error||ev.message); });
 addEventListener('unhandledrejection', ev=>{ const r = ev.reason; if(r && (r.name==='AbortError' || /Failed to fetch|NetworkError|Load failed/i.test(r.message||''))) return; ffmReport('promise', r); try{ toast('Petit souci : l’action n’a pas abouti. Réessayez.'); }catch(x){} });
+/* Lecture en cours (vidéo, audio ou lecteur TikTok/YouTube) : la page ne doit pas se redessiner toute seule par-dessus */
+window.ffmPlaying = () => { const m = document.getElementById('main'); return !!m && ([...m.querySelectorAll('video,audio')].some(v=>!v.paused && !v.ended) || !!m.querySelector('.vid iframe')); };
+/* Quand la page se redessine (quantité, panier…), on garde la même vidéo au même endroit, et la photo affichée */
+const mediaKey = () => S.view+'|'+(S.pid||''), mediaSrc = v => v.getAttribute('src')||v.dataset.hls||'';
+function mediaHold(m){ if(S._mediaKey !== mediaKey()){ S._mediaKey = mediaKey(); return null; }
+  const g = document.getElementById('gal'), list = {}, els = [...m.querySelectorAll('video,audio')].map(v=>{ const k = v.tagName+mediaSrc(v), n = list[k] = (list[k]||0)+1; return {v, k:k+'#'+n, on:!v.paused && !v.ended, use:v.currentTime>0 || !v.paused}; }).filter(x=>x.use);
+  return {els, gal: g ? Math.round(g.scrollLeft/Math.max(1,g.clientWidth)) : 0}; }
+function mediaBack(m, h){ if(!h) return; if(h.gal){ const g = document.getElementById('gal'); if(g) g.scrollTo({left:g.clientWidth*h.gal, behavior:'instant'}); }
+  if(!h.els.length) return; const list = {}; [...m.querySelectorAll('video,audio')].forEach(v=>{ const k = v.tagName+mediaSrc(v), n = list[k] = (list[k]||0)+1, o = h.els.find(x=>x.k===k+'#'+n); if(!o) return;
+    v.replaceWith(o.v); if(o.on){ const r = o.v.play(); if(r) r.catch(()=>{}); } }); }
 function renderCore(){
   const a = document.activeElement, fid = a && a.id, ss = a && a.selectionStart;
   renderTop(); renderBnav();
@@ -1546,6 +1556,7 @@ function renderCore(){
     else if(el.tagName==='SELECT'){ const d = [...el.options].findIndex(o=>o.defaultSelected); if(el.selectedIndex !== (d<0?0:d)) keep.push([el.id, 'v', el.value]); }
     else if(el.value !== el.defaultValue) keep.push([el.id, 'v', el.value]); });
   S._pageKey = pageKey;
+  S._held = mediaHold(m);
   if(S.view==='shop') m.innerHTML = viewShop();
   else if(S.view==='product') m.innerHTML = viewProduct();
   else if(S.view==='landing') m.innerHTML = viewLanding();
