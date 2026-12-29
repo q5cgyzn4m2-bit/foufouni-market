@@ -1514,6 +1514,49 @@ Réponds UNIQUEMENT avec un objet JSON sur une ligne : {"angles":[{"t":"…","d"
   audit(req.user, 'ai', { what: `Légendes des photos rédigées par l’IA (${photos.length})`, label: clip(b.name, 80) });
   res.json({ angles });
 }));
+/* Accroches : l'assistante en propose 5 d'après la fiche et la photo, et dit laquelle elle choisirait. Le gérant décide. */
+app.post('/api/admin/ai/hooks', express.json({ limit: '200kb' }), requireStaff, h(async (req, res) => {
+  if (!env.ANTHROPIC_API_KEY) throw httpErr(503, 'Ajoutez la clé ANTHROPIC_API_KEY sur Render pour utiliser l’assistante.');
+  if (limited('hooks:' + req.user.id, 120, 3600e3)) throw httpErr(429, 'Trop de demandes en une heure, réessayez plus tard.');
+  const b = req.body || {}, pid = String(b.productId || ''), stored = validId(pid) && getDoc('products', pid), clean = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const d = b.draft && typeof b.draft === 'object' ? b.draft : {}, p = { ...(stored || {}) };
+  for (const k of ['name', 'category', 'description', 'highlights', 'specs', 'details', 'warranty']) if (typeof d[k] === 'string') p[k] = d[k].slice(0, 1500);
+  if (!clean(p.name, 140)) throw httpErr(400, 'Écrivez d’abord le nom du produit.');
+  const avoid = (Array.isArray(b.avoid) ? b.avoid : []).slice(0, 20).map(x => clean(x, 90)).filter(Boolean), s = settings();
+  const system = `Tu écris l'accroche (le grand titre) de la fiche d'un article pour « ${s.shopName} », boutique en ligne à ${s.city || 'Bamako'} (Mali). Français simple et chaleureux, vouvoiement, compris par tous.
+Une bonne accroche parle de ce que le client va VIVRE avec l'article (confort, tranquillité, fierté, bel accueil, temps gagné, plaisir d'offrir), pas de l'objet. Ex. au lieu de « Achetez ce séchoir » : « Libérez votre espace : le linge sèche, puis tout se replie ».
+Propose 5 accroches vraiment différentes, une par angle : "Confort" (la vie devient plus simple), "Problème réglé" (une gêne réelle qui disparaît), "Émotion" (ce que l'on ressent), "Usage" (une scène précise de la vie quotidienne), "Direct" (très court, 3 à 6 mots).
+RÈGLES STRICTES :
+- 25 à 70 caractères, une seule phrase, sans emoji, sans guillemets, sans majuscules abusives, sans point d'exclamation.
+- N'invente rien : aucun chiffre, matière, durée, garantie, certification, effet sur la santé ou résultat absent des informations. Pas de « le meilleur », « n°1 », « garanti », « incroyable ».
+- Ne parle ni de prix, ni de promotion, ni de stock, ni de livraison, ni de paiement.
+- On doit comprendre de quel type d'article il s'agit, sans recopier son nom.
+- why : pourquoi elle peut plaire, 6 à 14 mots, pour le gérant.
+- best : le numéro (1 à 5) de celle que tu choisirais : claire dès la première lecture, concrète et vraie.
+Réponds UNIQUEMENT avec un objet JSON sur une ligne : {"hooks":[{"angle":"Confort","text":"…","why":"…"}],"best":1}`;
+  const facts = JSON.stringify({ nom: clean(p.name, 140), categorie: clean(p.category, 60) || undefined, etat: CONDITION_LABEL[p.condition] || 'Neuf', description: clean(p.description, 600) || undefined, points_forts: clean(p.highlights, 500) || undefined, caracteristiques: clean(p.specs, 600) || undefined, details: clean(p.details, 500) || undefined });
+  const text = { type: 'text', text: 'Informations de l’article : ' + facts + (avoid.length ? '\nDéjà proposées, trouve autre chose : ' + JSON.stringify(avoid) : '') };
+  const m = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/i.exec((stored && stored.image) || ''), content = [];
+  if (m && m[2].length < 5.5e6) content.push({ type: 'image', source: { type: 'base64', media_type: m[1].toLowerCase(), data: m[2] } });
+  content.push(text);
+  let txt;
+  try { txt = await askClaude(system, [{ role: 'user', content }], 1000, 60000); }
+  catch (e) {
+    if (content.length > 1 && (!e.apiStatus || e.apiStatus === 400 || e.apiStatus === 413)) { try { txt = await askClaude(system, [{ role: 'user', content: [text] }], 1000, 60000); } catch (e2) { throw httpErr(502, aiWhy(e2)); } }
+    else throw httpErr(e.status === 503 ? 503 : 502, e.status === 503 ? e.message : aiWhy(e));
+  }
+  let o; try { o = parseAIJson(txt); } catch (e) { throw httpErr(502, 'Réponse de l’IA illisible, réessayez.'); }
+  /* garde-fou : on écarte un chiffre absent de la fiche, une promesse interdite, un prix, une phrase trop longue ou répétée */
+  const nums = new Set(facts.match(/\d+/g) || []), seen = new Set(avoid.map(x => x.toLowerCase()));
+  const hooks = (Array.isArray(o.hooks) ? o.hooks : []).slice(0, 8).map((x, i) => ({ text: String(x && x.text || '').replace(/\s+/g, ' ').replace(/^[\s"«“]+|[\s"»”]+$/g, '').trim(), angle: clean(x && x.angle, 24), why: clean(x && x.why, 140), best: i + 1 === Number(o.best) }))
+    .filter(x => { const k = x.text.toLowerCase(); if (x.text.length < 8 || x.text.length > 90 || seen.has(k)) return false; seen.add(k);
+      return (x.text.match(/\d+/g) || []).every(n => nums.has(n)) && !/fcfa|\bprix\b|promo|solde|gratuit|livraison|garanti|n°\s*1|meilleure?s?\b|guéri|soigne[rz]?\b.*(maladie|douleur)/i.test(x.text); }).slice(0, 5);
+  if (!hooks.length) throw httpErr(502, 'Aucune accroche assez fiable cette fois : complétez la description, puis réessayez.');
+  if (!hooks.some(x => x.best)) hooks[0].best = true;
+  hooks.sort((a, c) => (c.best ? 1 : 0) - (a.best ? 1 : 0));
+  audit(req.user, 'ai', { what: 'Accroches proposées par l’IA', label: clean(p.name, 80) });
+  res.json({ hooks });
+}));
 app.post('/api/admin/ai/desc', express.json({ limit: '200kb' }), requireStaff, h(async (req, res) => {
   if (!env.ANTHROPIC_API_KEY) throw httpErr(503, 'Ajoutez la clé ANTHROPIC_API_KEY sur Render pour la rédaction automatique.');
   if (limited('desc:' + req.user.id, 400, 3600e3)) throw httpErr(429, 'Trop de demandes en une heure.');

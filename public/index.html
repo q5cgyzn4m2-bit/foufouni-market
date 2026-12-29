@@ -782,6 +782,7 @@ body.mo-on .gal-wrap:not(.seen) .gal-nav.next{animation:galNudge 1.6s ease-in-ou
 .sd-opts{display:grid; gap:4px}
 .sd-rg{display:grid; gap:2px; font-size:13px} .sd-rg span{display:flex; justify-content:space-between} .sd-rg input{width:100%; accent-color:var(--saffron)}
 .pub-sub td{font-size:13px; color:var(--muted)} .pub-sub td:first-child{padding-left:22px}
+.hk-btn{margin-top:8px} .hk{border:1px solid var(--line); border-radius:14px; padding:11px 12px; margin-top:8px; background:var(--surface-2)} .hk.best{border:2px solid var(--gold,#c9a45e)} .hk b{display:block; font-size:15.5px; line-height:1.35; margin:2px 0} .hk .hk-t{font-size:12px; font-weight:800; color:var(--indigo)} .hk p{margin:2px 0 8px} .hk .hk-a{display:flex; flex-wrap:wrap; gap:6px} .hk .hk-a .btn{flex:0 0 auto; white-space:nowrap}
 .ab-r{margin-top:8px; padding:10px 12px; border-radius:12px; background:var(--surface-2); font-size:13px; display:grid; gap:3px}
 .slots{display:flex; flex-wrap:wrap; gap:6px}
 .slot{padding:8px 12px; border-radius:99px; border:1.5px solid var(--line); background:var(--surface); color:inherit; font:600 13px var(--f-b); cursor:pointer}
@@ -6866,7 +6867,7 @@ function productForm(p){
         <div class="field"><label for="pf-specs">Caractéristiques (une par ligne, ex. « Matière : Inox »)</label><textarea class="input" id="pf-specs" placeholder="Dimensions : 30 × 30 cm&#10;Couleur : Noir&#10;Alimentation : 2 piles AA">${esc(p.specs||'')}</textarea></div>
         <div class="panel" style="padding:14px;margin-bottom:14px"><div class="row" style="align-items:center;margin-bottom:6px"><h3 style="font-size:19px;margin:0;flex:1">✨ Page de vente (publicités)</h3><button type="button" class="btn ghost sm" id="lp-ai" style="flex:0;white-space:nowrap">✨ Rédiger automatiquement</button></div>
           <p class="muted small" style="margin:0 0 10px">Tout est facultatif : les rubriques vides sont remplacées par le nom, la description et les points forts du produit.</p>
-          <div class="field"><label for="lp-hook">Accroche (grand titre)</label><input class="input" id="lp-hook" maxlength="90" value="${esc(p.lpHook||'')}" placeholder="ex. Le boubou qui fait sensation à chaque fête"></div>
+          <div class="field"><label for="lp-hook">Accroche (grand titre)</label><input class="input" id="lp-hook" maxlength="90" value="${esc(p.lpHook||'')}" placeholder="ex. Le boubou qui fait sensation à chaque fête"><button type="button" class="btn ghost sm hk-btn" data-a="hookAI" data-id="${p.id||''}">✨ Proposer les meilleures accroches</button><div id="hk-list" aria-live="polite"></div></div>
           <div class="field"><label for="lp-hookb">🧪 Accroche B, à tester (facultatif)</label><input class="input" id="lp-hookb" maxlength="90" value="${esc(p.lpHookB||'')}" placeholder="Une autre formulation : la moitié des visiteurs verra celle-ci">${abResults(p)}</div>
           <div class="field"><label for="lp-sub">Sous-titre</label><input class="input" id="lp-sub" maxlength="200" value="${esc(p.lpSub||'')}" placeholder="ex. Brodé à la main à Bamako, en coton bazin de qualité supérieure"></div>
           <div class="row"><div class="field"><label for="lp-pb">Le problème du client</label><textarea class="input" id="lp-pb" maxlength="400" placeholder="ex. Difficile de trouver une tenue élégante, bien finie, à un prix juste…">${esc(p.lpProblem||'')}</textarea></div>
@@ -7772,6 +7773,16 @@ document.addEventListener('click', async e=>{
       for(const p of todo){ let r = null; if(!noAI){ try{ r = await window.seoAI(p.id); ai++; }catch(err){ r = null; noAI = true; } } if(!r) r = autoSeo(p);
         try{ await patch('products', p.id, {seoTitle:r.title, seoDesc:r.desc, seoAuto:true}); n++; el.textContent = `🔎 ${n} / ${todo.length}…`; }catch(err){} }
       el.disabled = false; el.textContent = '🔎 Compléter le SEO'; toast(`${n} produit${n>1?'s':''} complété${n>1?'s':''}${ai?' (rédigés par l’assistante)':''} ✓`); break; }
+    case 'hookAI': { if(!window.hooksAI){ toast('L’assistante est disponible sur le site en ligne.'); break; }
+      const g = q=>($(q)||{}).value||'', name = g('#pf-name').trim(); if(!name){ toast('Écrivez d’abord le nom du produit.'); break; }
+      const box = $('#hk-list'); if(!box || el.disabled) break; const seen = (box._seen||[]).concat([g('#lp-hook'), g('#lp-hookb')].filter(Boolean));
+      el.disabled = true; el.textContent = 'L’assistante réfléchit…';
+      try{ const r = await window.hooksAI({productId:el.dataset.id||'', avoid:seen, draft:{name, category:g('#pf-cat'), description:g('#pf-desc'), highlights:g('#pf-hl'), specs:g('#pf-specs'), details:g('#pf-details'), warranty:g('#pf-war')}});
+        if(!box.isConnected) break; box._seen = (box._seen||[]).concat(r.hooks.map(x=>x.text)).slice(-20);
+        box.innerHTML = r.hooks.map(x=>`<div class="hk${x.best?' best':''}"><span class="hk-t">${x.best?'★ Sa préférée · ':''}${esc(x.angle)}</span><b>${esc(x.text)}</b>${x.why?`<p class="muted small">${esc(x.why)}</p>`:''}<div class="hk-a"><button type="button" class="btn ${x.best?'primary':'ghost'} sm" data-a="hookUse" data-to="lp-hook" data-t="${esc(x.text)}">Utiliser</button><button type="button" class="btn ghost sm" data-a="hookUse" data-to="lp-hookb" data-t="${esc(x.text)}">🧪 Tester en B</button></div></div>`).join('')+'<p class="muted small" style="margin:8px 0 0">Relisez avant de choisir : la phrase doit être vraie pour cet article. Elle sera en ligne après « Enregistrer ».</p>';
+      }catch(err){ if(box.isConnected) box.innerHTML = `<p class="small" style="color:var(--danger);margin:8px 0 0">${esc(err.message||'L’assistante n’a pas répondu.')}</p>`; }
+      finally{ el.disabled = false; el.textContent = box._seen ? '✨ En proposer d’autres' : '✨ Proposer les meilleures accroches'; } break; }
+    case 'hookUse': { const i = document.getElementById(el.dataset.to); if(!i) break; i.value = el.dataset.t; i.dispatchEvent(new Event('input',{bubbles:true})); i.scrollIntoView({block:'center',behavior:'smooth'}); toast(el.dataset.to==='lp-hook' ? 'Accroche choisie. Pensez à enregistrer.' : 'Accroche B prête à tester. Pensez à enregistrer.'); break; }
     case 'pfDescAI': { if(!window.descAI) break; const draft = {name:$('#pf-name')?.value.trim(), category:($('#pf-cat')||{}).value||'', highlights:($('#pf-hl')||{}).value||'', specs:($('#pf-specs')||{}).value||'', warranty:($('#pf-war')||{}).value||'', description:''};
       if(!draft.name){ toast('Indiquez d’abord le nom du produit.'); break; }
       if(($('#pf-desc').value||'').trim() && !confirm('Remplacer la description actuelle par une nouvelle proposition ?')) break;

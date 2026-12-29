@@ -451,6 +451,7 @@
   window.socialApi = async (method, path, body) => { if (!/^\/api\/admin\/social\//.test(path)) throw new Error('chemin'); const j = await api(method, path, body); reload(); return j; };
   window.deleteVideo = file => api('DELETE', '/api/admin/video/' + encodeURIComponent(file)).catch(() => {});
   window.seoAI = pid => api('POST', '/api/admin/ai/seo', { productId: pid });
+  window.hooksAI = body => api('POST', '/api/admin/ai/hooks', body);
   window.anglesAI = body => api('POST', '/api/admin/ai/angles', body);
   window.tvApi = body => body ? api('POST', '/api/admin/tv', body) : api('GET', '/api/admin/tv');
   window.identifyAI = body => api('POST', '/api/admin/ai/identify', body);
