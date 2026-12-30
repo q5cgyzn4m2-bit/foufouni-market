@@ -1185,6 +1185,9 @@ async function igPoll() {
   try {
     const r = await socGraph(`/${c.pageId}/conversations?platform=instagram&limit=10&fields=${encodeURIComponent('id,updated_time,messages.limit(6){id,created_time,from,message}')}`), me = String(c.igName).toLowerCase();
     IG_POLL.at = Date.now(); IG_POLL.ok = true; IG_POLL.err = '';
+    /* diagnostic sans contenu : nombre de conversations, de messages lisibles, âge du dernier, et de qui il vient */
+    { const d = (r.data || []).map(cv => { const ms = ((cv.messages && cv.messages.data) || []), m = ms[0]; return `${Math.round((now - Date.parse(cv.updated_time)) / 60e3)} min, ${ms.length} msg, ${m ? (m.from ? (String(m.from.username || '').toLowerCase() === me ? 'boutique' : 'client') : 'auteur caché') : '-'}`; }), sig = (r.data || []).length + '|' + (r.data || []).map(x => x.updated_time).join();
+      IG_POLL.n = (r.data || []).length; if (sig !== IG_POLL.sig) { IG_POLL.sig = sig; console.log('[instagram] relevé :', IG_POLL.n, 'conversation(s)', d.slice(0, 5).join(' ; ')); } }
     for (const cv of (r.data || [])) {
       const all = ((cv.messages && cv.messages.data) || []).filter(m => m && m.id && m.from).sort((a, b) => Date.parse(b.created_time) - Date.parse(a.created_time)), wait = [];
       for (const m of all) { if (String(m.from.username || '').toLowerCase() === me) break; wait.push(m); }
