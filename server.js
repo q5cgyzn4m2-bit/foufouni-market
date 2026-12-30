@@ -1329,6 +1329,12 @@ app.get('/api/admin/social/conv/:id', requireStaff, h((req, res) => {
   if (x.unread) patchDoc('social-convs', id, { unread: 0 });
   res.json({ id, channel: x.channel, name: x.name || '', paused: !!x.paused, msgs: x.msgs || [], draft: x.draft || {}, orderNumber: x.orderNumber || '', orderState: x.orderState || '', windowAt: x.windowAt || 0 });
 }));
+/* Demande d'un client (« Supprimer mes données ») : la conversation est effacée du site */
+app.delete('/api/admin/social/conv/:id', requireStaff, requireManager, h((req, res) => {
+  const id = String(req.params.id); if (!/^(fb|ig)-[0-9A-Za-z_-]{1,50}$/.test(id) || !getDoc('social-convs', id)) throw httpErr(404, 'Conversation introuvable.');
+  if (socBusy.has(id)) throw httpErr(409, 'Le vendeur automatique est en train de répondre, réessayez dans un instant.');
+  store.del('social-convs', id); audit(req.user, 'privacy', { what: 'Conversation Messenger/Instagram effacée à la demande du client' }); res.json({ ok: true });
+}));
 app.post('/api/admin/social/conv/:id', requireStaff, express.json({ limit: '20kb' }), h(async (req, res) => {
   const id = String(req.params.id), x = /^(fb|ig)-[0-9A-Za-z_-]{1,50}$/.test(id) && getDoc('social-convs', id); if (!x) throw httpErr(404, 'Conversation introuvable.');
   const conv = { ...x, id }, b = req.body || {};
