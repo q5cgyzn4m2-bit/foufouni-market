@@ -1175,6 +1175,32 @@ async function socHandle(ev, channel) {
   } catch (e) { console.warn('Vendeur automatique :', e.message); }
   finally { socBusy.delete(id); const fresh = getDoc('social-convs', id); putDoc('social-convs', id, { ...conv, unread: Math.max(conv.unread || 0, fresh?.unread || 0) }); }
 }
+/* Instagram sans webhook : tant que Meta n'envoie pas les messages (application non publiée ou pas encore examinée),
+   le site relève lui-même les conversations récentes par l'API Conversations, puis le vendeur automatique répond comme d'habitude. */
+const IG_POLL = { busy: false, at: 0, ok: null, err: '', next: 0 }, IG_FRESH = 60 * 60e3;
+async function igPoll() {
+  const c = socCfg(), hk = getDoc('social-hook', 'main') || {}, now = Date.now();
+  if (IG_POLL.busy || now < IG_POLL.next || !socReady(c) || c.igOn === false || !c.igName || (hk.igAt && now - hk.igAt < 24 * 3600e3)) return;
+  IG_POLL.busy = true;
+  try {
+    const r = await socGraph(`/${c.pageId}/conversations?platform=instagram&limit=10&fields=${encodeURIComponent('id,updated_time,messages.limit(6){id,created_time,from,message}')}`), me = String(c.igName).toLowerCase();
+    IG_POLL.at = Date.now(); IG_POLL.ok = true; IG_POLL.err = '';
+    for (const cv of (r.data || [])) {
+      const all = ((cv.messages && cv.messages.data) || []).filter(m => m && m.id && m.from).sort((a, b) => Date.parse(b.created_time) - Date.parse(a.created_time)), wait = [];
+      for (const m of all) { if (String(m.from.username || '').toLowerCase() === me) break; wait.push(m); }
+      if (!wait.length || !wait[0].from.id || !(now - Date.parse(wait[0].created_time) < IG_FRESH)) continue;
+      const old = getDoc('social-convs', socKey('instagram', wait[0].from.id)), seen = new Set((old && old.mids) || []);
+      if (seen.has(wait[0].id)) continue;
+      const fresh = wait.filter(m => !seen.has(m.id) && now - Date.parse(m.created_time) < IG_FRESH).reverse(), text = fresh.map(m => String(m.message || '').trim()).filter(Boolean).join('\n').slice(0, 2000);
+      putDoc('social-hook', 'main', { ...(getDoc('social-hook', 'main') || {}), igPollMsg: Date.now() }); console.log('[instagram] message relevé par le site');
+      socHandle({ sender: { id: wait[0].from.id }, message: { mid: wait[0].id, text, ...(text ? {} : { attachments: [{ type: 'file' }] }) } }, 'instagram').catch(e => console.warn('[instagram] réponse impossible :', e.message));
+    }
+  } catch (e) {
+    if (IG_POLL.err !== e.message) console.warn('[instagram] relevé impossible :', e.message);
+    IG_POLL.ok = false; IG_POLL.err = String(e.message || '').slice(0, 200); IG_POLL.next = Date.now() + 10 * 60e3;
+  } finally { IG_POLL.busy = false; }
+}
+setTimeout(() => { igPoll(); setInterval(igPoll, Number(env.IG_POLL_MS) || 30e3).unref(); }, Number(env.IG_POLL_MS) || 75e3).unref();
 /* Webhook Meta : vérification (GET) puis messages entrants (POST, signés avec la clé secrète de l'application) */
 app.get('/api/meta/webhook', (req, res) => {
   const c = socCfg();
@@ -1212,7 +1238,7 @@ const socMask = v => v ? '••••' + String(v).slice(-4) : '';
 app.get('/api/admin/social', requireStaff, h((req, res) => {
   const c = socCfg(), mgr = req.user.role === 'Gérant';
   const convs = allDocs('social-convs').sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)).slice(0, 150).map(x => ({ id: x.id, channel: x.channel, name: x.name || '', last: x.last || '', lastFrom: x.lastFrom || '', lastAt: x.lastAt || 0, unread: x.unread || 0, paused: !!x.paused, orderNumber: x.orderNumber || '', orderState: x.orderState || '' }));
-  res.json({ ready: socReady(c), ai: !!env.ANTHROPIC_API_KEY, webhook: BASE_URL + '/api/meta/webhook', hook: (({ verifyAt, verifyOk, lastAt, lastOk, lastObj, igAt }) => ({ verifyAt, verifyOk, lastAt, lastOk, lastObj, igAt }))(getDoc('social-hook', 'main') || {}), usage: (getDoc('social-usage', today()) || {}).n || 0, convs,
+  res.json({ ready: socReady(c), ai: !!env.ANTHROPIC_API_KEY, webhook: BASE_URL + '/api/meta/webhook', hook: (({ verifyAt, verifyOk, lastAt, lastOk, lastObj, igAt, igPollMsg }) => ({ verifyAt, verifyOk, lastAt, lastOk, lastObj, igAt: Math.max(igAt || 0, igPollMsg || 0) || undefined }))(getDoc('social-hook', 'main') || {}), usage: (getDoc('social-usage', today()) || {}).n || 0, convs,
     cfg: mgr ? { pageId: c.pageId || '', pageName: c.pageName || '', pageToken: socMask(c.pageToken), appSecret: socMask(c.appSecret), verifyToken: c.verifyToken || '', botOn: c.botOn !== false, igOn: c.igOn !== false, greeting: c.greeting || '', extra: c.extra || '', maxDay: Number(c.maxDay) || 800, igName: c.igName || '' } : null });
 }));
 app.post('/api/admin/social/config', requireStaff, requireManager, express.json({ limit: '20kb' }), h(async (req, res) => {
@@ -1290,7 +1316,8 @@ app.post('/api/admin/social/igcheck', requireStaff, requireManager, h(async (req
   } catch (e) { add(false, 'Envoi des messages Instagram au site', 'Meta refuse : ' + why(e) + ' Dans l’application Meta › Webhooks › Instagram, collez l’adresse et le jeton de vérification, puis abonnez messages et messaging_postbacks.'); }
   try { await socGraph(`/${c.pageId}/conversations?platform=instagram&fields=id,updated_time&limit=1`); add(true, 'Accès aux messages autorisé dans Instagram'); }
   catch (e) { add(false, 'Accès aux messages dans Instagram', 'Sur le téléphone, application Instagram › Paramètres › Messages et réponses aux stories › Contrôles des messages › Outils connectés › activez « Autoriser l’accès aux messages ». (Meta : ' + why(e) + ')'); }
-  const hk = getDoc('social-hook', 'main') || {}; add(hk.igAt ? true : null, hk.igAt ? 'Dernier message Instagram reçu : ' + new Date(hk.igAt).toISOString().slice(0, 16).replace('T', ' à ') : 'Aucun message Instagram reçu pour l’instant', 'Écrivez au compte depuis un autre compte Instagram. Si rien n’arrive alors que tout est vert, l’application Meta n’est pas encore publiée (mode Live) ou n’a pas l’accès avancé à instagram_manage_messages.');
+  IG_POLL.next = 0; if (c.igName) await igPoll(); if (IG_POLL.ok !== null) add(IG_POLL.ok, 'Le site relève les messages Instagram toutes les 30 secondes', IG_POLL.err);
+  const hk = getDoc('social-hook', 'main') || {}; hk.igAt = Math.max(hk.igAt || 0, hk.igPollMsg || 0); add(hk.igAt ? true : null, hk.igAt ? 'Dernier message Instagram reçu : ' + new Date(hk.igAt).toISOString().slice(0, 16).replace('T', ' à ') : 'Aucun message Instagram reçu pour l’instant', 'Écrivez au compte depuis un autre compte Instagram. La réponse arrive en moins d’une minute.');
   audit(req.user, 'security', { what: 'Contrôle de la connexion Instagram' }); console.log('[instagram] contrôle :', steps.map(s => (s.ok === true ? 'ok ' : s.ok === null ? '? ' : 'NON ') + s.label + (s.ok === false ? ' -> ' + s.fix.slice(0, 160) : '')).join(' | '));
   res.json({ steps });
 }));
