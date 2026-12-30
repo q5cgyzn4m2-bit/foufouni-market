@@ -1186,7 +1186,7 @@ app.get('/api/meta/webhook', (req, res) => {
 app.post('/api/meta/webhook', express.json({ limit: '1mb', verify: (req, res, buf) => { req.rawBody = buf; } }), (req, res) => {
   const c = socCfg(), sig = String(req.get('x-hub-signature-256') || '');
   const sigOk = !!(c.appSecret && req.rawBody && sig.startsWith('sha256=') && safeEq(sig.slice(7), crypto.createHmac('sha256', c.appSecret).update(req.rawBody).digest('hex')));
-  { const hk = getDoc('social-hook', 'main') || {}; if (!hk.lastAt || Date.now() - hk.lastAt > 60e3 || !sigOk) { console.log('[meta-webhook] événement reçu :', req.body?.object || '?', sigOk ? 'signature OK' : 'signature refusée (clé secrète de l’application différente ?)'); putDoc('social-hook', 'main', { ...hk, lastAt: Date.now(), lastOk: sigOk, lastObj: String(req.body?.object || '') }); } }
+  { const hk = getDoc('social-hook', 'main') || {}; const ob = String(req.body?.object || ''), chAt = ob === 'instagram' ? 'igAt' : ob === 'page' ? 'fbAt' : 'otAt'; if (!hk[chAt] || Date.now() - hk[chAt] > 60e3 || !sigOk) { console.log('[meta-webhook] événement reçu :', req.body?.object || '?', sigOk ? 'signature OK' : 'signature refusée (clé secrète de l’application différente ?)'); putDoc('social-hook', 'main', { ...hk, lastAt: Date.now(), lastOk: sigOk, lastObj: ob, ...(sigOk ? { [chAt]: Date.now() } : {}) }); } }
   if (!sigOk) return res.sendStatus(403);
   res.sendStatus(200);
   const b = req.body || {}, channel = b.object === 'instagram' ? 'instagram' : b.object === 'page' ? 'messenger' : '';
@@ -1212,7 +1212,7 @@ const socMask = v => v ? '••••' + String(v).slice(-4) : '';
 app.get('/api/admin/social', requireStaff, h((req, res) => {
   const c = socCfg(), mgr = req.user.role === 'Gérant';
   const convs = allDocs('social-convs').sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)).slice(0, 150).map(x => ({ id: x.id, channel: x.channel, name: x.name || '', last: x.last || '', lastFrom: x.lastFrom || '', lastAt: x.lastAt || 0, unread: x.unread || 0, paused: !!x.paused, orderNumber: x.orderNumber || '', orderState: x.orderState || '' }));
-  res.json({ ready: socReady(c), ai: !!env.ANTHROPIC_API_KEY, webhook: BASE_URL + '/api/meta/webhook', hook: (({ verifyAt, verifyOk, lastAt, lastOk, lastObj }) => ({ verifyAt, verifyOk, lastAt, lastOk, lastObj }))(getDoc('social-hook', 'main') || {}), usage: (getDoc('social-usage', today()) || {}).n || 0, convs,
+  res.json({ ready: socReady(c), ai: !!env.ANTHROPIC_API_KEY, webhook: BASE_URL + '/api/meta/webhook', hook: (({ verifyAt, verifyOk, lastAt, lastOk, lastObj, igAt }) => ({ verifyAt, verifyOk, lastAt, lastOk, lastObj, igAt }))(getDoc('social-hook', 'main') || {}), usage: (getDoc('social-usage', today()) || {}).n || 0, convs,
     cfg: mgr ? { pageId: c.pageId || '', pageName: c.pageName || '', pageToken: socMask(c.pageToken), appSecret: socMask(c.appSecret), verifyToken: c.verifyToken || '', botOn: c.botOn !== false, igOn: c.igOn !== false, greeting: c.greeting || '', extra: c.extra || '', maxDay: Number(c.maxDay) || 800, igName: c.igName || '' } : null });
 }));
 app.post('/api/admin/social/config', requireStaff, requireManager, express.json({ limit: '20kb' }), h(async (req, res) => {
@@ -1263,6 +1263,36 @@ app.post('/api/admin/social/connect', requireStaff, requireManager, h(async (req
   socPut({ ...c, pageName: me.name || '', igName: me.instagram_business_account?.username || '' });
   if (!perm.permanent) monPush('errors', { path: 'Messenger', msg: 'Jeton Meta non permanent : ' + (perm.why || (perm.expiresAt ? 'expire le ' + new Date(perm.expiresAt * 1000).toISOString().slice(0, 10) : 'durée inconnue')) });
   res.json({ page: me.name || '', instagram: me.instagram_business_account?.username || '', subscribed: sub, subErr, permanent: !!perm.permanent, expiresAt: perm.expiresAt || null });
+}));
+/* Instagram ne répond pas ? On contrôle chaque réglage chez Meta et on abonne l'application aux messages Instagram (objet « instagram » du webhook). */
+app.post('/api/admin/social/igcheck', requireStaff, requireManager, h(async (req, res) => {
+  const c = socCfg(); if (!socReady(c) || !c.appSecret) throw httpErr(400, 'Renseignez d’abord la Page, le jeton d’accès et la clé secrète, puis « Connecter et vérifier ».');
+  const steps = [], add = (ok, label, fix = '') => { steps.push({ ok, label, fix: ok === true ? '' : fix }); return ok; }, why = e => String(e && e.message || '').slice(0, 220);
+  let app; try { app = await graph('app', { fields: 'id', access_token: c.pageToken }, 'GET'); } catch (e) { throw httpErr(400, metaExpired(e) ? META_EXPIRED_MSG : 'Meta refuse le jeton : ' + why(e)); }
+  const appTok = `${app.id}|${c.appSecret}`;
+  add(c.igOn !== false && c.botOn !== false, 'Réponse automatique activée pour Instagram', 'Cochez « Vendeur automatique actif » et « Répondre aussi sur Instagram », puis Enregistrer.');
+  try { const me = await socGraph(`/${c.pageId}?fields=instagram_business_account{username}`), ig = me.instagram_business_account; add(!!ig, ig ? `Compte Instagram relié à la Page : @${ig.username || ''}` : 'Aucun compte Instagram relié à la Page', 'Sur Facebook, ouvrez la Page › Paramètres › Comptes liés › Instagram et reliez @foufounimarket.'); }
+  catch (e) { add(false, 'Compte Instagram relié à la Page', why(e)); }
+  try { const d = (await graph('debug_token', { input_token: c.pageToken, access_token: appTok }, 'GET')).data || {}, miss = ['instagram_basic', 'instagram_manage_messages', 'pages_messaging'].filter(s => !(d.scopes || []).includes(s));
+    add(!miss.length, miss.length ? 'Autorisation manquante dans le jeton : ' + miss.join(', ') : 'Autorisations du jeton', 'Dans l’Explorateur de l’API Graph, ajoutez cette autorisation, cliquez sur « Generate Access Token », collez le nouveau jeton ici, puis « Connecter et vérifier ».'); }
+  catch (e) { add(false, 'Autorisations du jeton', why(e)); }
+  try { await socGraph(`/${c.pageId}/subscribed_apps?subscribed_fields=messages,messaging_postbacks`, 'POST'); add(true, 'Page abonnée aux messages'); } catch (e) { add(false, 'Page abonnée aux messages', why(e)); }
+  /* l'abonnement de l'application : on garde les champs déjà choisis et on ajoute ceux des messages */
+  const cb = BASE_URL + '/api/meta/webhook', want = ['messages', 'messaging_postbacks'], readSub = async () => ((await graph(`${app.id}/subscriptions`, { access_token: appTok }, 'GET')).data || []).find(x => x.object === 'instagram'), names = x => ((x && x.fields) || []).map(f => f.name || f);
+  try {
+    const was = await readSub(), okSub = x => !!x && x.active !== false && x.callback_url === cb && want.every(f => names(x).includes(f));
+    if (okSub(was)) add(true, 'Meta envoie les messages Instagram au site');
+    else if (was && was.callback_url && was.callback_url !== cb) add(false, 'Meta envoie les messages Instagram à une autre adresse', 'Dans l’application Meta › Webhooks › Instagram, remplacez l’adresse par ' + cb);
+    else {
+      await graph(`${app.id}/subscriptions`, { object: 'instagram', callback_url: cb, verify_token: c.verifyToken || '', fields: [...new Set([...names(was), ...want])].join(','), include_values: 'true', access_token: appTok });
+      const now = await readSub(); add(okSub(now), okSub(now) ? 'Envoi des messages Instagram au site : il était coupé, il vient d’être activé' : 'Envoi des messages Instagram au site', 'Dans l’application Meta › Webhooks › Instagram, abonnez les champs messages et messaging_postbacks.');
+    }
+  } catch (e) { add(false, 'Envoi des messages Instagram au site', 'Meta refuse : ' + why(e) + ' Dans l’application Meta › Webhooks › Instagram, collez l’adresse et le jeton de vérification, puis abonnez messages et messaging_postbacks.'); }
+  try { await socGraph(`/${c.pageId}/conversations?platform=instagram&fields=id,updated_time&limit=1`); add(true, 'Accès aux messages autorisé dans Instagram'); }
+  catch (e) { add(false, 'Accès aux messages dans Instagram', 'Sur le téléphone, application Instagram › Paramètres › Messages et réponses aux stories › Contrôles des messages › Outils connectés › activez « Autoriser l’accès aux messages ». (Meta : ' + why(e) + ')'); }
+  const hk = getDoc('social-hook', 'main') || {}; add(hk.igAt ? true : null, hk.igAt ? 'Dernier message Instagram reçu : ' + new Date(hk.igAt).toISOString().slice(0, 16).replace('T', ' à ') : 'Aucun message Instagram reçu pour l’instant', 'Écrivez au compte depuis un autre compte Instagram. Si rien n’arrive alors que tout est vert, l’application Meta n’est pas encore publiée (mode Live) ou n’a pas l’accès avancé à instagram_manage_messages.');
+  audit(req.user, 'security', { what: 'Contrôle de la connexion Instagram' }); console.log('[instagram] contrôle :', steps.map(s => (s.ok === true ? 'ok ' : s.ok === null ? '? ' : 'NON ') + s.label + (s.ok === false ? ' -> ' + s.fix.slice(0, 160) : '')).join(' | '));
+  res.json({ steps });
 }));
 app.get('/api/admin/social/conv/:id', requireStaff, h((req, res) => {
   const id = String(req.params.id), x = /^(fb|ig)-[0-9A-Za-z_-]{1,50}$/.test(id) && getDoc('social-convs', id); if (!x) throw httpErr(404, 'Conversation introuvable.');
