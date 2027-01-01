@@ -214,6 +214,7 @@
     qaSave: el => post('/api/admin/plus/question', { id: el.dataset.id, a: val('qa-' + el.dataset.id) }, 'Réponse publiée'), qaHide: el => post('/api/admin/plus/question', { id: el.dataset.id, hidden: el.dataset.v === '1' }, 'Enregistré'), qaDel: el => { if (confirm('Supprimer cette question ?')) return post('/api/admin/plus/question', { id: el.dataset.id, del: true }, 'Question supprimée'); },
     claimSave: el => post('/api/admin/plus/claim', { id: el.dataset.id, status: val('cs-' + el.dataset.id), reply: val('cr-' + el.dataset.id) }, 'Enregistré'),
   };
+  P.u = { call, modal, err, val, num, field, share, shrink, go, link, day };
   const sync = () => { S.settings.plus = { ...(S.settings.plus || {}), ...P.adm.cfg }; };
   document.addEventListener('click', async e => { const el = e.target.closest('[data-x]'); if (!el || el.disabled) return; const f = A[el.dataset.x]; if (!f) return; const b = $('#px-err'); if (b) b.textContent = ''; if (el.dataset.b) return; el.dataset.b = '1'; try { await f(el); } catch (x) { err(x); } finally { delete el.dataset.b; } });
   document.addEventListener('change', e => { if (e.target.id === 'px-met' && $('#px-acc')) $('#px-acc').textContent = pays()[e.target.value] || ''; });

@@ -222,7 +222,7 @@ function publicSettings() {
     deal: dealNow(s), season: { mode: String(s.seasonMode || 'auto').slice(0, 20), title: String(s.seasonTitle || '').slice(0, 80), sub: String(s.seasonSub || '').slice(0, 160), picks: Array.isArray(s.seasonPicks) ? s.seasonPicks.filter(validId).slice(0, 12) : [] },
     bmDict: String(s.bmDict || '').slice(0, 8000), bmOn: s.bmOn !== false, giftCardsOn: s.giftCardsOn !== false,
     headerSub: s.headerSub || '', legalName: s.legalName || '', legalForm: s.legalForm || '', capital: s.capital || '', rccm: s.rccm || '', nif: s.nif || '', address: s.address || '', country: s.country || '', whatsapp: s.whatsapp || '', phone2: s.phone2 || '', email: s.email || '', hours: s.hours || '', receiptNote: s.receiptNote || '',
-    plus: PLUS.pub(), affDays: s.affDays || 30, siteUrl: s.siteUrl || '', aboutText: String(s.aboutText || '').slice(0, 6000),
+    plus: PLUS.pub(), more: MORE.pub(), affDays: s.affDays || 30, siteUrl: s.siteUrl || '', aboutText: String(s.aboutText || '').slice(0, 6000),
     assistant: !!env.ANTHROPIC_API_KEY && s.assistantOn !== false, assistantName: s.assistantName || 'Fanta',
     assistantPhoto: /^data:image\/(png|jpeg|webp);base64,/.test(s.assistantPhoto || '') && s.assistantPhoto.length < 200000 ? s.assistantPhoto : '',
     featuredPromo: s.featuredPromo && s.featuredPromo.code ? { code: s.featuredPromo.code, type: s.featuredPromo.type, value: s.featuredPromo.value, minOrder: s.featuredPromo.minOrder || 0, expiresAt: s.featuredPromo.expiresAt || '' } : null };
@@ -1531,7 +1531,7 @@ setInterval(async () => {
 /* Petit point de contact pour un service de réveil (cron-job.org, UptimeRobot) : garde la boutique éveillée pour publier à l'heure */
 app.get('/api/ping', (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, t: Date.now(), v: appVer() }));
 /* Version du site : change à chaque mise en ligne, pour que les téléphones qui gardent l'ancienne page se mettent à jour */
-let APP_VER = ''; const appVer = () => { if (!APP_VER) { const h = crypto.createHash('sha256').update(INDEX_HTML || ''); for (const f of ['adapter.js', 'plus.js']) try { h.update(fs.readFileSync(path.join(__dirname, 'public', f))); } catch (e) {} APP_VER = h.digest('hex').slice(0, 12); } return APP_VER; };
+let APP_VER = ''; const appVer = () => { if (!APP_VER) { const h = crypto.createHash('sha256').update(INDEX_HTML || ''); for (const f of ['adapter.js', 'plus.js', 'more.js']) try { h.update(fs.readFileSync(path.join(__dirname, 'public', f))); } catch (e) {} APP_VER = h.digest('hex').slice(0, 12); } return APP_VER; };
 
 /* Titre SEO et méta-description d'un produit, rédigés par l'assistante */
 app.post('/api/admin/ai/seo', requireStaff, h(async (req, res) => {
@@ -1969,7 +1969,7 @@ app.get('/api/aff/me', h((req, res) => {
   const payouts = allDocs('aff-payouts').filter(p => p.affiliateId === a.id).sort((x, y) => y.createdAt - x.createdAt).map(p => ({ date: p.date, amount: p.amount }));
   const paid = payouts.reduce((t2, p) => t2 + p.amount, 0);
   const products = allDocs('products').filter(p => p.active !== false).sort((x, y) => affPct(y) * y.price - affPct(x) * x.price).slice(0, 40)
-    .map(p => ({ name: p.name, price: p.price, pct: affPct(p), emoji: p.emoji || '📦' }));
+    .map(p => ({ id: p.id, name: p.name, price: p.price, pct: affPct(p), emoji: p.emoji || '📦', stock: Number(p.stock) > 0 }));
   res.json({ name: a.name, code: a.code, active: a.active !== false, discountPct: a.discountPct || 0, clicks: a.clicks || 0, days: settings().affDays || 30,
     link: BASE_URL + '/?ref=' + encodeURIComponent(a.code), shop: settings().shopName, sales, n, validated, pending, paid, due: Math.max(0, validated - paid), payouts, products });
 }));
@@ -2756,7 +2756,7 @@ app.post('/api/orders/:id/forget', h((req, res) => {
   const owed = digits.length === 8 && allDocs('clients').some(c => String(c.phone || '').replace(/\D/g, '').slice(-8) === digits && partyBalanceS(c.id) > 0);
   if (owed) throw httpErr(400, 'Un montant reste à régler auprès de la boutique : contactez-nous pour effacer vos données.');
   for (const x of mine) patchDoc('orders', x.id, { customer: { name: 'Client effacé', phone: '', address: '', city: x.customer?.city || '', note: '', country: x.customer?.country || 'ML' }, forgotten: Date.now() });
-  if (digits.length === 8) { store.del('crm', digits); PLUS.forget(digits); for (const c of allDocs('clients')) if (String(c.phone || '').replace(/\D/g, '').slice(-8) === digits) store.del('clients', c.id);
+  if (digits.length === 8) { store.del('crm', digits); PLUS.forget(digits); MORE.forget(digits); for (const c of allDocs('clients')) if (String(c.phone || '').replace(/\D/g, '').slice(-8) === digits) store.del('clients', c.id);
     for (const c of allDocs('carts')) if (String(c.contact?.phone || '').replace(/\D/g, '').slice(-8) === digits) store.del('carts', c.id); }
   for (const s of allDocs('push-subs')) if ((s.orders || []).some(x => mine.some(m => m.id === x))) store.del('push-subs', s.id);
   audit(null, 'privacy', { what: `Données effacées à la demande du client (${mine.length} commande(s))`, email: 'client' });
@@ -3055,6 +3055,7 @@ function seoPage(req) {
   else if (mc) { const all = [...new Set(liveProducts().map(x => x.category).filter(Boolean))]; cat = all.find(c => slugify(c) === mc[1]) || ''; kind = cat ? 'category' : 'notfound'; }
   else if (q.p || q.lp) { const id = String(q.lp || q.p), f = validId(id) && getDoc('products', id); if (f && f.active !== false) { p = { ...f, id }; kind = q.lp ? 'offer' : 'product'; } }
   if (req.path.replace(/\/$/, '') === '/guide') kind = 'guide';
+  if (req.path.replace(/\/$/, '') === '/ramadan') kind = 'ramadan';
   if (req.path.replace(/\/$/, '') === '/a-propos' || q.apropos) kind = 'about';
   let art = null; const ma = /^\/conseils\/([^/]+)$/.exec(req.path);
   if (req.path.replace(/\/$/, '') === '/conseils') kind = 'blog';
@@ -3156,15 +3157,16 @@ function sendPage(req, res) {
   const pg = seoPage(req);
   if (pg.redirect) return res.redirect(301, pg.redirect + (req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : ''));
   const { s, kind, p, cat, art } = pg, isLp = kind === 'offer';
-  const title = art ? String(art.seoTitle || `${art.title} | ${s.shopName}`).slice(0, 70) : kind === 'blog' ? `Conseils et guides d’achat | ${s.shopName}` : p && p.seoTitle ? String(p.seoTitle).slice(0, 70) : !p && kind === 'home' && s.seoTitle ? String(s.seoTitle).slice(0, 70) : p ? `${isLp && p.lpHook ? p.lpHook : p.name} — ${plain(p.price)} FCFA | ${s.shopName}` : kind === 'guide' ? `Guide d’achat : comment commander | ${s.shopName}` : kind === 'about' ? `À propos de ${s.shopName} : boutique en ligne à ${s.city || 'Bamako'}` : kind === 'category' ? `${cat} : achat en ligne à ${s.city || 'Bamako'} | ${s.shopName}` : kind === 'notfound' ? `Page introuvable | ${s.shopName}` : `${s.shopName} — ${s.tagline || 'Boutique en ligne'}`;
+  const title = kind === 'ramadan' ? `Ramadan : coffrets et idées cadeaux | ${s.shopName}` : art ? String(art.seoTitle || `${art.title} | ${s.shopName}`).slice(0, 70) : kind === 'blog' ? `Conseils et guides d’achat | ${s.shopName}` : p && p.seoTitle ? String(p.seoTitle).slice(0, 70) : !p && kind === 'home' && s.seoTitle ? String(s.seoTitle).slice(0, 70) : p ? `${isLp && p.lpHook ? p.lpHook : p.name} — ${plain(p.price)} FCFA | ${s.shopName}` : kind === 'guide' ? `Guide d’achat : comment commander | ${s.shopName}` : kind === 'about' ? `À propos de ${s.shopName} : boutique en ligne à ${s.city || 'Bamako'}` : kind === 'category' ? `${cat} : achat en ligne à ${s.city || 'Bamako'} | ${s.shopName}` : kind === 'notfound' ? `Page introuvable | ${s.shopName}` : `${s.shopName} — ${s.tagline || 'Boutique en ligne'}`;
   const desc = (art ? String(art.seoDesc || art.summary || art.title) : kind === 'blog' ? `Les conseils de ${s.shopName} pour bien choisir vos produits et acheter malin à ${s.city || 'Bamako'} : guides, comparatifs et astuces.` : p && p.seoDesc ? String(p.seoDesc) : !p && kind === 'home' && s.seoDesc ? String(s.seoDesc) : p
     ? `${p.condition && p.condition !== 'neuf' ? `Occasion · ${({ comme_neuf: 'Comme neuf', tres_bon: 'Très bon état', bon: 'Bon état', correct: 'État correct', reconditionne: 'Reconditionné' })[p.condition] || 'Occasion'}. ` : ''}${p.comparePrice > p.price ? `Promo : ${plain(p.price)} FCFA au lieu de ${plain(p.comparePrice)} FCFA. ` : `${plain(p.price)} FCFA. `}${p.lpSub || p.description || p.category || ''} Livraison à ${s.city || 'Bamako'}, paiement mobile money ou à la livraison.`
     : kind === 'about' ? `${s.shopName}, boutique en ligne née à ${s.city || 'Bamako'} : produits utiles et vérifiés, livraison à domicile, paiement Orange Money, Wave ou à la livraison, commande sur WhatsApp.`
+    : kind === 'ramadan' ? `Préparez le Ramadan avec ${s.shopName} : coffrets à offrir, tout pour recevoir et pour la maison. Livraison à ${s.city || 'Bamako'}, paiement à la réception.`
     : kind === 'guide' ? `Comment commander chez ${s.shopName} : choisir, commander sur le site ou WhatsApp, payer par mobile money ou à la livraison, suivre la livraison et donner son avis.`
     : kind === 'category' ? `Achetez ${cat.toLowerCase()} en ligne chez ${s.shopName} : livraison à ${s.city || 'Bamako'} et en Afrique de l’Ouest, paiement Orange Money, Wave ou à la livraison.`
     : (s.intro || 'Commandez en ligne, payez par mobile money ou à la livraison.')).replace(/\s+/g, ' ').trim().slice(0, 300);
   const img = p ? productImage(p.id, p) : art && articleCover(art) ? (articleCover(art).startsWith('http') ? articleCover(art) : BASE_URL + articleCover(art)) : `${BASE_URL}/og-image.jpg`;
-  const url = art ? BASE_URL + articlePath(art) : kind === 'blog' ? `${BASE_URL}/conseils` : p ? BASE_URL + canonPath(p) : kind === 'category' ? BASE_URL + catPath(cat) : kind === 'guide' ? `${BASE_URL}/guide` : kind === 'about' ? `${BASE_URL}/a-propos` : `${BASE_URL}/`;
+  const url = art ? BASE_URL + articlePath(art) : kind === 'blog' ? `${BASE_URL}/conseils` : p ? BASE_URL + canonPath(p) : kind === 'category' ? BASE_URL + catPath(cat) : kind === 'ramadan' ? `${BASE_URL}/ramadan` : kind === 'guide' ? `${BASE_URL}/guide` : kind === 'about' ? `${BASE_URL}/a-propos` : `${BASE_URL}/`;
   const noindex = kind === 'notfound' || (p && isPartnerS(p)) || ['espace', 'livreur', 'payer', 'livre', 'installer', 'pay'].some(k => req.query[k]);
   const meta = [
     ...(/^[A-Za-z0-9_-]{20,80}$/.test(s.googleVerify || '') ? [['name', 'google-site-verification', s.googleVerify]] : []),
@@ -3199,7 +3201,7 @@ app.post('/api/admin/tv', requireStaff, h((req, res) => {
   const id = String(req.body?.id || ''); if (!validId(id) || !getDoc('products', id)) throw httpErr(404, 'Article introuvable.');
   tvFocus = { id, n: Date.now() }; res.json({ on: Date.now() - tvSeen < 15000 });
 }));
-app.get(['/produit/:slug', '/offre/:slug', '/categorie/:slug', '/guide', '/a-propos', '/confidentialite', '/conseils', '/conseils/:slug'], sendPage);
+app.get(['/produit/:slug', '/offre/:slug', '/categorie/:slug', '/guide', '/a-propos', '/confidentialite', '/ramadan', '/conseils', '/conseils/:slug'], sendPage);
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /go/\nDisallow: /*?espace=\nDisallow: /*?livreur=\nDisallow: /*?payer=\nDisallow: /*?livre=\nDisallow: /*?pay=\n\nSitemap: ${BASE_URL}/sitemap.xml\n`);
 });
@@ -3232,6 +3234,7 @@ app.get('/sitemap.xml', (req, res) => {
   const last = live.reduce((t, p) => Math.max(t, p.updatedAt || p.createdAt || 0), 0);
   const urls = [`<url><loc>${x(BASE_URL + '/')}</loc><lastmod>${d(last)}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>`,
     `<url><loc>${x(BASE_URL + '/guide')}</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>`,
+    ...(MORE.pub().ramadan.on ? [`<url><loc>${x(BASE_URL + '/ramadan')}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`] : []),
     `<url><loc>${x(BASE_URL + '/confidentialite')}</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>`,
     `<url><loc>${x(BASE_URL + '/a-propos')}</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>`,
     ...(pubArticles().length ? [`<url><loc>${x(BASE_URL + '/conseils')}</loc><lastmod>${d(pubArticles()[0].updatedAt || pubArticles()[0].publishedAt)}</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>`] : []),
@@ -3371,6 +3374,8 @@ app.get('/catalogue.csv', (req, res) => {
 
 /* Épargne, listes de cadeaux, questions, service après-vente, recherche par photo, roue (voir plus.js) */
 const PLUS = require('./plus.js')(app, { h, httpErr, limited, getDoc, allDocs, putDoc, patchDoc, store, validId, safeEq, settings, money, notify, BASE_URL, requireStaff, requireManager, rnd, randomToken, manualPay, applyStock, expandItems, hasVar, isDsS, isPartnerS, unitPrice, dealUnit, askClaude, parseAIJson, aiWhy, hasAI: () => !!env.ANTHROPIC_API_KEY, audit, newOrderId, phoneKey, today, addDays });
+/* Ramadan, publicité du jour, « Appelez-moi », cahier en photo, carte colis, kit revendeur (voir more.js) */
+const MORE = require('./more.js')(app, { h, httpErr, limited, getDoc, allDocs, putDoc, patchDoc, store, validId, settings, money, notify, BASE_URL, requireStaff, requireManager, rnd, isDsS, isPartnerS, askClaude, parseAIJson, aiWhy, hasAI: () => !!env.ANTHROPIC_API_KEY, audit, phoneKey, today, addDays, refCodeOf });
 
 /* Scripts du site (adapter.js, sw.js) : toujours revérifiés (réponse 304 sans données s'ils n'ont pas changé), pour qu'une mise à jour arrive tout de suite */
 app.use(express.static(path.join(__dirname, 'public'), { index: false, maxAge: '1h', setHeaders: (res, file) => { if (/\.(js|webmanifest)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); } }));
